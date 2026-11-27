@@ -5,13 +5,13 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    strategy:
-      matrix:
-        shell: [powershell, pwsh]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Test without changing Windows settings
-        shell: ${{ matrix.shell }}
-        run: ./tests/Run-Tests.ps1
+      - name: Test Windows PowerShell 5.1 without changing Windows settings
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tests/Run-Tests.ps1
+      - name: Test PowerShell 7 without changing Windows settings
+        shell: pwsh
+        run: pwsh.exe -NoProfile -File ./tests/Run-Tests.ps1
