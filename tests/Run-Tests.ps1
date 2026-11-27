@@ -207,11 +207,14 @@ try {
     . $loader
     Assert ($script:STExpectedHash -eq (Get-FileHash -LiteralPath $main -Algorithm SHA256).Hash) 'Generated loader must match the current main script.'
     $child = Join-Path $sandbox 'child payload.ps1'
-    [IO.File]::WriteAllText($child, 'param($Mode,[switch]$DisableMDM,[switch]$WhatIf,$StatePath) @{Mode=$Mode;DisableMDM=[bool]$DisableMDM;Preview=[bool]$WhatIf} | ConvertTo-Json | Set-Content -LiteralPath $StatePath; exit 7')
+    [IO.File]::WriteAllText($child, 'param($Mode,[switch]$DisableMDM,[switch]$WhatIf,[switch]$NoAnimation,$StatePath) @{Mode=$Mode;DisableMDM=[bool]$DisableMDM;Preview=[bool]$WhatIf;NoAnimation=[bool]$NoAnimation} | ConvertTo-Json | Set-Content -LiteralPath $StatePath; exit 7')
     $childResult = Join-Path $sandbox 'child result.json'
     $childCode = Start-STPayload -Path $child -Options @{Mode='Audit';DisableMDM=$true;Preview=$true;StatePath=$childResult}
     $childOutput = Get-Content -Raw -LiteralPath $childResult | ConvertFrom-Json
     Assert ($childCode -eq 7 -and $childOutput.Mode -eq 'Audit' -and $childOutput.DisableMDM -and $childOutput.Preview) 'Real child process must preserve arguments with spaces, switches and nonzero exit status.'
+    $childCode = Start-STPayload -Path $child -Options @{Mode='Menu';DisableMDM=$false;Preview=$false;NoAnimation=$true;StatePath=$childResult}
+    $childOutput = Get-Content -Raw -LiteralPath $childResult | ConvertFrom-Json
+    Assert ($childCode -eq 7 -and $childOutput.Mode -eq 'Menu' -and $childOutput.NoAnimation) 'Interactive launch must forward NoAnimation, paths and exit status.'
     $payload = Join-Path $sandbox 'payload.ps1'
     [IO.File]::WriteAllText($payload, 'param($Mode) Write-Host $Mode')
     $digest = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
@@ -221,7 +224,7 @@ try {
     $script:payloadRuns = 0
     $script:payloadOptions = $null
     function Receive-STPayload($Uri, $Path) {
-        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.1.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
+        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.2.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
         [IO.File]::Copy($script:downloadSource, $Path)
     }
     function Start-STPayload($Path, $Options) {
@@ -235,6 +238,7 @@ try {
     Assert ($code -eq 0 -and $script:payloadRuns -eq 1 -and $script:payloadOptions.Mode -eq 'Audit' -and $script:payloadOptions.Preview -and $script:payloadOptions.DisableMDM -and $script:payloadOptions.StatePath -eq 'test-state.json') 'Loader must forward options and exit status.'
     Assert (@(Get-ChildItem $sandbox -Directory -Filter 'STOPtelemetry-download-*').Count -eq 0) 'Loader must remove temporary downloads after success and failure.'
     Write-Host 'PASS: release loader hash rejection, pinned URL, option forwarding and cleanup.'
+    & (Join-Path $PSScriptRoot 'Test-Menu.ps1') -ScratchRoot $ScratchRoot
 } finally {
     if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($sandbox)) -ne $scratchBase) { throw 'Unsafe test cleanup path.' }
     [IO.Directory]::Delete($sandbox, $true)

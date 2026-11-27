@@ -10,7 +10,7 @@
 - [Telemetry-ScheduledTasks.ps1](https://github.com/Raphire/Win11Debloat/blob/3d8feefbbc672d55af4b84c8681a1996538e04e2/Scripts/Features/Telemetry-ScheduledTasks.ps1)
 - [Лицензия](https://github.com/Raphire/Win11Debloat/blob/3d8feefbbc672d55af4b84c8681a1996538e04e2/LICENSE)
 
-Отключение отправки образцов Defender, защиты и отслеживания запусков из этого файла не переносилось. В 1.1 по дополнительному запросу автора расширен явный перечень функциональных служб; это не приписывается Win11Debloat и не объявляется доказательством, что все эти службы передают телеметрию.
+Отключение отправки образцов Defender, защиты и отслеживания запусков из этого файла не переносилось. Версия 1.1 также отключает функциональные службы; их назначение перечислено ниже.
 
 ## Win 10 Tweaker
 
@@ -20,7 +20,7 @@
 - [Службы](https://win10tweaker.ru/twikinarium/services)
 - [SysMain](https://win10tweaker.ru/twikinarium/services/sysmain-superfetch)
 
-Проверены предлагаемые операции. Включены подходящие политики телеметрии приложений; SysMain отключается по прямому выбору автора. Изменения Bluetooth advertising, зоны происхождения файлов, антивируса, UAC, журналов, IPv6, синхронизации, сжатия системы и удаления драйверов не перенесены.
+Проверены предлагаемые операции. Включены подходящие политики телеметрии приложений; SysMain включён в каталог отключений. Изменения Bluetooth advertising, зоны происхождения файлов, антивируса, UAC, журналов, IPv6, синхронизации, сжатия системы и удаления драйверов не перенесены.
 
 ## Microsoft / производитель оборудования
 
@@ -44,7 +44,7 @@
 
 ## Дополнения 1.1: службы
 
-Основной источник назначения служб — [Microsoft IoT services](https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services) и [описания служб Microsoft Server](https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server). Вывод о необходимости отключения — выбор автора, а не универсальная рекомендация Microsoft. DPS/Wdi отвечают за устранение неисправностей; смарт-карты, MDM, карты и Xbox Live — за соответствующие функции.
+Основной источник назначения служб — [Microsoft IoT services](https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services) и [описания служб Microsoft Server](https://learn.microsoft.com/en-us/windows-server/security/windows-services/security-guidelines-for-disabling-system-services-in-windows-server). Рекомендации для IoT/Server не означают, что отключение безопасно для любого домашнего ПК. DPS/Wdi отвечают за устранение неисправностей; смарт-карты, MDM, карты и Xbox Live — за соответствующие функции.
 
 XboxGipSvc сохраняется для аксессуаров; XblAuthManager/XblGameSave/XboxNetApiSvc отключаются с последствиями для входа, облачных сохранений и сетевой игры. Удаление пакетов Xbox в [Win11Debloat Apps.json](https://github.com/Raphire/Win11Debloat/blob/master/Config/Apps.json) не означает, что службы аксессуаров или запуска игр безопасно отключать на любом ПК. Форумные утверждения без подтверждения не служат основанием назвать службу телеметрией.
 

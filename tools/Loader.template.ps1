@@ -1,8 +1,9 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
-    [ValidateSet('Apply','Audit','Restore')][string]$Mode = 'Apply',
+    [ValidateSet('Menu','Apply','Audit','Backup','Restore')][string]$Mode = 'Menu',
     [switch]$DisableMDM,
+    [switch]$NoAnimation,
     [string]$StatePath
 )
 Set-StrictMode -Version Latest
@@ -32,7 +33,16 @@ function Start-STPayload {
     $runArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$Path,'-Mode',$Options.Mode)
     if ($Options.DisableMDM) { $runArgs += '-DisableMDM' }
     if ($Options.Preview) { $runArgs += '-WhatIf' }
+    if ($Options.ContainsKey('NoAnimation') -and $Options.NoAnimation) { $runArgs += '-NoAnimation' }
     if ($Options.StatePath) { $runArgs += @('-StatePath', $Options.StatePath) }
+    if ($Options.Mode -eq 'Menu' -and -not $Options.Preview) {
+        # Keep the child's terminal handles attached for animation and keyboard input.
+        $quoted = foreach($arg in $runArgs) {
+            '"' + [regex]::Replace([regex]::Replace($arg, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
+        }
+        $process=Start-Process -FilePath $exe -ArgumentList ($quoted -join ' ') -NoNewWindow -Wait -PassThru
+        return $process.ExitCode
+    }
     & $exe @runArgs | Out-Host
     return $LASTEXITCODE
 }
@@ -58,6 +68,6 @@ function Invoke-STLoader {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference }
+    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference;NoAnimation=[bool]$NoAnimation }
     if ($LASTEXITCODE -ne 0) { throw "STOPtelemetry returned exit code $LASTEXITCODE." }
 }

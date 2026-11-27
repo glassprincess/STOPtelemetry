@@ -1,15 +1,16 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
-    [ValidateSet('Apply','Audit','Restore')][string]$Mode = 'Apply',
+    [ValidateSet('Menu','Apply','Audit','Backup','Restore')][string]$Mode = 'Menu',
     [switch]$DisableMDM,
+    [switch]$NoAnimation,
     [string]$StatePath
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:STRepository = 'glassprincess/STOPtelemetry'
-$script:STVersion = 'v1.1.0'
-$script:STExpectedHash = '00400F1DD712E70C76602CA10526A33DFC9C4A0FCA66EE3AA2FAA557688D0052'
+$script:STVersion = 'v1.2.0'
+$script:STExpectedHash = 'DB293EC097D64E2166E3659BAFB6428BA6533A26429B13BB3EB2A07F6BFB6C93'
 
 function Test-STPayloadHash {
     param([string]$Path, [string]$ExpectedHash)
@@ -32,7 +33,16 @@ function Start-STPayload {
     $runArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$Path,'-Mode',$Options.Mode)
     if ($Options.DisableMDM) { $runArgs += '-DisableMDM' }
     if ($Options.Preview) { $runArgs += '-WhatIf' }
+    if ($Options.ContainsKey('NoAnimation') -and $Options.NoAnimation) { $runArgs += '-NoAnimation' }
     if ($Options.StatePath) { $runArgs += @('-StatePath', $Options.StatePath) }
+    if ($Options.Mode -eq 'Menu' -and -not $Options.Preview) {
+        # Keep the child's terminal handles attached for animation and keyboard input.
+        $quoted = foreach($arg in $runArgs) {
+            '"' + [regex]::Replace([regex]::Replace($arg, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
+        }
+        $process=Start-Process -FilePath $exe -ArgumentList ($quoted -join ' ') -NoNewWindow -Wait -PassThru
+        return $process.ExitCode
+    }
     & $exe @runArgs | Out-Host
     return $LASTEXITCODE
 }
@@ -58,6 +68,6 @@ function Invoke-STLoader {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference }
+    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference;NoAnimation=[bool]$NoAnimation }
     if ($LASTEXITCODE -ne 0) { throw "STOPtelemetry returned exit code $LASTEXITCODE." }
 }

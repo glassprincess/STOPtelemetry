@@ -9,8 +9,9 @@ User preferences apply to the account running PowerShell, including after UAC.
 #>
 [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
 param(
-    [ValidateSet('Apply','Audit','Restore')][string]$Mode = 'Apply',
+    [ValidateSet('Menu','Apply','Audit','Backup','Restore')][string]$Mode = 'Menu',
     [switch]$DisableMDM,
+    [switch]$NoAnimation,
     [string]$StatePath = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'STOPtelemetry\state.json')
 )
 
@@ -282,14 +283,15 @@ function Test-STStateEqual {
 }
 
 function Save-STBackup {
-    param($Backup, [string]$Path)
+    param($Backup, [string]$Path, [switch]$CreateOnly)
     $full = [IO.Path]::GetFullPath($Path)
     $dir = [IO.Path]::GetDirectoryName($full)
     [IO.Directory]::CreateDirectory($dir) | Out-Null
     $temp = Join-Path $dir ([IO.Path]::GetRandomFileName())
     try {
         [IO.File]::WriteAllText($temp, ($Backup | ConvertTo-Json -Depth 15), (New-Object Text.UTF8Encoding($false)))
-        if ([IO.File]::Exists($full)) { [IO.File]::Replace($temp, $full, [NullString]::Value) }
+        if ($CreateOnly) { [IO.File]::Move($temp, $full) }
+        elseif ([IO.File]::Exists($full)) { [IO.File]::Replace($temp, $full, [NullString]::Value) }
         else { [IO.File]::Move($temp, $full) }
     } finally {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
@@ -337,15 +339,18 @@ function Read-STBackup {
 
 function Invoke-STOperations {
     param([object[]]$Operations, [ValidateSet('Apply','Audit','Restore')][string]$Mode,
-        [string]$StatePath, [string]$UserSid, [string]$MachineId, [switch]$Preview)
+        [string]$StatePath, [string]$UserSid, [string]$MachineId, [switch]$Preview, [switch]$ShowProgress)
     $backup = if ($Mode -ne 'Audit') { Read-STBackup $StatePath $UserSid $MachineId } else { $null }
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.1.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.2.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
+    $step=0
     foreach ($op in $Operations) {
+        if($ShowProgress){Write-Progress -Id 1 -Activity "STOPtelemetry / $Mode" -Status $op.Id -PercentComplete ([int](100*$step/$Operations.Count))}
+        $step++
         $status = 'Error'
         $detail = ''
         try {
@@ -404,11 +409,193 @@ function Invoke-STOperations {
         } catch { $status='Error'; $detail=$_.Exception.Message }
         [pscustomobject]@{ Id=$op.Id; Status=$status; Detail=$detail }
     }
+    if($ShowProgress){Write-Progress -Id 1 -Activity "STOPtelemetry / $Mode" -Completed}
+}
+
+function New-STSnapshot {
+    param([object[]]$Operations,[string]$StatePath,[string]$UserSid,[string]$MachineId)
+    if([IO.File]::Exists([IO.Path]::GetFullPath($StatePath))){throw 'Backup already exists. Choose another filename.'}
+    $entries=@(foreach($op in $Operations){
+        $current=Read-STState $op
+        if($op.Kind -ne 'Registry' -and -not $current.Exists){continue}
+        Test-STSavedState $op $current
+        [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
+    })
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.2.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
+    return [IO.Path]::GetFullPath($StatePath)
+}
+
+function New-STSnapshotPath {
+    param([string]$StatePath)
+    $dir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($StatePath))
+    Join-Path $dir ('backup-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,6)+'.json')
+}
+
+function Test-STInteractive {
+    return -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and [Environment]::GetEnvironmentVariable('TERM') -ne 'dumb'
+}
+
+function Test-STCanAnimate {
+    param([switch]$NoAnimation)
+    if($NoAnimation -or -not (Test-STInteractive)){return $false}
+    try{return [Console]::WindowWidth -ge 69 -and [Console]::WindowHeight -ge 22}catch{return $false}
+}
+
+function Get-STEyeFrame {
+    param([double]$Open=1,[double]$PupilX=0,[double]$PupilY=0)
+    $texture='.,:;clodxkO0KXNWM'
+    $lines=for($y=0;$y -lt 17;$y++){
+        $row=New-Object char[] 65
+        for($x=0;$x -lt 65;$x++){
+            $row[$x]=' '
+            $nx=($x-32)/32.0
+            if([math]::Abs($nx) -ge 1){continue}
+            if($Open -lt 0.02){
+                if($y -eq (8+[int][math]::Round(1.4*$nx*$nx))){$row[$x]='.'}
+                continue
+            }
+            $half=6.8*[math]::Pow(1-$nx*$nx,0.7)*$Open
+            $dy=$y-8
+            $edge=[math]::Abs([math]::Abs($dy)-$half)
+            if($edge -lt 0.65){$row[$x]=if($edge -lt 0.25){'c'}else{':'};continue}
+            if([math]::Abs($dy) -ge $half){continue}
+            $ix=($x-32-$PupilX)/13.0
+            $iy=($dy-$PupilY)/6.2
+            $radius=[math]::Sqrt($ix*$ix+$iy*$iy)
+            if($radius -lt 0.34){
+                if($ix -lt -0.12 -and $iy -lt -0.12){$row[$x]=';'}
+            }elseif($radius -lt 1){
+                $shade=6+[int](5*[math]::Abs([math]::Sin($x*1.8+$y*2.3)))+[int](3*(1-$radius))
+                $row[$x]=$texture[[math]::Min($texture.Length-1,$shade)]
+            }elseif((($x+3*$y)%11) -eq 0){$row[$x]='.'}
+        }
+        -join $row
+    }
+    return $lines -join "`n"
+}
+
+function Get-STIntroFrames {
+    foreach($open in @(0,0.15,0.3,0.55,0.8,1)){
+        [pscustomobject]@{Text=(Get-STEyeFrame -Open $open);DurationMs=95}
+    }
+    foreach($look in @(0,3,6,3,0,-3,-6,-3,0)){
+        [pscustomobject]@{Text=(Get-STEyeFrame -PupilX $look -PupilY (-1.5*[math]::Sin([math]::PI*($look+6)/12)));DurationMs=95}
+    }
+    foreach($open in @(1,0.8,0.55,0.3,0.15,0)){
+        [pscustomobject]@{Text=(Get-STEyeFrame -Open $open);DurationMs=95}
+    }
+}
+
+function Show-STIntro {
+    param([switch]$NoAnimation)
+    if(-not (Test-STCanAnimate -NoAnimation:$NoAnimation)){return}
+    $visible=[Console]::CursorVisible
+    $color=[Console]::ForegroundColor
+    try{
+        [Console]::Clear()
+        [Console]::CursorVisible=$false
+        [Console]::ForegroundColor=[ConsoleColor]::Gray
+        $left=[math]::Max(0,[int](([Console]::WindowWidth-65)/2))
+        $top=[math]::Max(0,[int](([Console]::WindowHeight-20)/2))
+        [Console]::SetCursorPosition($left,$top+18)
+        [Console]::Write('STOPtelemetry                 SPACE / ESC to skip')
+        foreach($frame in @(Get-STIntroFrames)){
+            if([Console]::KeyAvailable){$null=[Console]::ReadKey($true);break}
+            $lines=$frame.Text.Split("`n")
+            for($y=0;$y -lt $lines.Count;$y++){
+                [Console]::SetCursorPosition($left,$top+$y)
+                [Console]::Write($lines[$y])
+            }
+            [Threading.Thread]::Sleep($frame.DurationMs)
+        }
+    }catch{
+        # Resizing or closing a terminal must not interrupt the script.
+    }finally{
+        [Console]::ForegroundColor=$color
+        [Console]::CursorVisible=$visible
+    }
+}
+
+function Read-STMenuInput {param([string]$Prompt) Read-Host $Prompt}
+function Wait-STMenuReturn {$null=Read-STMenuInput 'ENTER to return'}
+
+function Show-STMenu {
+    param([string]$StatePath,[bool]$DisableMDM,[switch]$NoAnimation)
+    try{[Console]::Clear()}catch{}
+    Write-Host ''
+    if(Test-STCanAnimate -NoAnimation:$NoAnimation){
+        foreach($letter in '  STOPtelemetry  1.2.0'.ToCharArray()){
+            Write-Host $letter -NoNewline -ForegroundColor White
+            [Threading.Thread]::Sleep(5)
+        }
+        Write-Host ''
+    }else{Write-Host '  STOPtelemetry  1.2.0' -ForegroundColor White}
+    Write-Host '  Services / privacy / AI' -ForegroundColor Gray
+    Write-Host ('  '+('-'*52)) -ForegroundColor DarkGray
+    Write-Host '  [1]  Check status'
+    Write-Host '  [2]  Preview changes'
+    Write-Host '  [3]  Create backup'
+    Write-Host '  [4]  Apply changes'
+    Write-Host '  [5]  Restore backup'
+    Write-Host '  [0]  Exit'
+    Write-Host ('  '+('-'*52)) -ForegroundColor DarkGray
+    $baseline=if(Test-Path -LiteralPath $StatePath){'saved'}else{'not created'}
+    Write-Host "  Baseline: $baseline"
+    Write-Host "  $StatePath" -ForegroundColor DarkGray
+    if($DisableMDM){Write-Host '  MDM enrollment: included'}
+    Write-Host ''
+}
+
+function Select-STRestorePath {
+    param([string]$StatePath)
+    $full=[IO.Path]::GetFullPath($StatePath)
+    $dir=[IO.Path]::GetDirectoryName($full)
+    $files=@()
+    if(Test-Path -LiteralPath $dir){
+        $files=@(Get-ChildItem -LiteralPath $dir -File | Where-Object {$_.FullName -eq $full -or $_.Name -like 'backup-*.json'} | Sort-Object LastWriteTime -Descending)
+    }
+    if($files.Count -eq 0){Write-Host 'No backups found.';return $null}
+    for($i=0;$i -lt $files.Count;$i++){Write-Host "  [$($i+1)] $($files[$i].Name)"}
+    Write-Host '  [0] Cancel'
+    $choice=Read-STMenuInput 'Backup'
+    $number=0
+    if(-not [int]::TryParse($choice,[ref]$number) -or $number -lt 1 -or $number -gt $files.Count){return $null}
+    return $files[$number-1].FullName
+}
+
+function Start-STMenu {
+    param([string]$StatePath,[switch]$DisableMDM,[switch]$NoAnimation)
+    if(-not (Test-STInteractive)){throw 'Interactive terminal required. Use -Mode Audit, Apply, Backup or Restore.'}
+    Show-STIntro -NoAnimation:$NoAnimation
+    :menuLoop while($true){
+        Show-STMenu -StatePath $StatePath -DisableMDM ([bool]$DisableMDM) -NoAnimation:$NoAnimation
+        $choice=Read-STMenuInput 'Select'
+        if($choice -eq '0'){return 0}
+        if($choice -notin @('1','2','3','4','5')){continue}
+        try{
+            $action=@{DisableMDM=$DisableMDM;StatePath=$StatePath;NoAnimation=$NoAnimation}
+            switch($choice){
+                '1' {$action.Mode='Audit'}
+                '2' {$action.Mode='Apply';$action.WhatIf=$true}
+                '3' {$action.Mode='Backup';$action.StatePath=New-STSnapshotPath $StatePath}
+                '4' {$action.Mode='Apply'}
+                '5' {
+                    $selected=Select-STRestorePath $StatePath
+                    if(-not $selected){continue menuLoop}
+                    $action.Mode='Restore';$action.StatePath=$selected
+                }
+            }
+            $code=Invoke-STOPtelemetry @action
+            if($code -ne 0){Write-Host 'Finished with errors. See the report.'}else{Write-Host 'Done.'}
+        }catch{Write-Host $_.Exception.Message -ForegroundColor Red}
+        Wait-STMenuReturn
+    }
 }
 
 function Invoke-STOPtelemetry {
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
-    param([string]$Mode, [switch]$DisableMDM, [string]$StatePath)
+    param([string]$Mode, [switch]$DisableMDM, [string]$StatePath,[switch]$NoAnimation)
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or [Environment]::OSVersion.Version.Build -lt 10240) { throw 'Windows 10/11 is required.' }
     if (-not [Environment]::Is64BitProcess) { throw 'Run a 64-bit PowerShell process.' }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -419,15 +606,12 @@ function Invoke-STOPtelemetry {
     $machine = Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Cryptography' 'MachineGuid'
     $machineId = [string]$machine.Value
     $preview = [bool]$WhatIfPreference
-    Write-Host "STOPtelemetry 1.1.0 | $Mode | account: $($identity.Name)"
-    Write-Host 'SysMain is included by project choice; performance improvement is not guaranteed.'
-    Write-Host 'Policy values do not prove zero network traffic; Windows edition and management policy can limit their effect.'
+    Write-Host "STOPtelemetry 1.2.0 | $Mode | $($identity.Name)"
     if ($Mode -eq 'Apply') {
-        Write-Warning 'Expanded profile disables MDM push, troubleshooting, smart cards, location/offline maps, legacy touch input and Xbox Live services. These functions can stop working.'
-        Write-Warning 'Disabling Recall snapshots can delete existing Recall history. Settings backup cannot restore that history.'
-        Write-Host 'Modern TextInputManagementService, XboxGipSvc, GamingServices and Virtual Disk are preserved.'
+        Write-Warning 'Disables MDM push, troubleshooting, smart cards, location/maps, legacy touch input and Xbox Live.'
+        Write-Warning 'Recall history may be deleted. Backup contains settings only.'
     }
-    if ($DisableMDM) { Write-Warning 'MDM enrollment is also disabled. Intune/work or school management can stop working.' }
+    if ($DisableMDM) { Write-Warning 'Also disables MDM enrollment.' }
     if (-not $preview -and $Mode -ne 'Audit' -and -not $PSCmdlet.ShouldProcess('Expanded Windows service and AI policy catalog', $Mode)) { return 0 }
     $mutex = $null
     $locked = $false
@@ -438,7 +622,13 @@ function Invoke-STOPtelemetry {
             if (-not $locked) { throw 'Another STOPtelemetry process is changing settings.' }
         }
         $ops = @(Get-STCatalog -DisableMDM:($DisableMDM -or $Mode -eq 'Restore'))
-        $result = @(Invoke-STOperations -Operations $ops -Mode $Mode -StatePath $StatePath -UserSid $sid -MachineId $machineId -Preview:$preview)
+        if($Mode -eq 'Backup'){
+            if($preview){Write-Host "Preview: create backup $StatePath";return 0}
+            $saved=New-STSnapshot -Operations $ops -StatePath $StatePath -UserSid $sid -MachineId $machineId
+            Write-Host "Backup saved: $saved"
+            return 0
+        }
+        $result = @(Invoke-STOperations -Operations $ops -Mode $Mode -StatePath $StatePath -UserSid $sid -MachineId $machineId -Preview:$preview -ShowProgress:(Test-STCanAnimate -NoAnimation:$NoAnimation))
         $result | Format-Table -AutoSize -Wrap | Out-Host
         $failed = @($result | Where-Object { $_.Status -in @('Error','Conflict') }).Count
         if ($Mode -ne 'Audit' -and -not $preview) {
@@ -460,8 +650,13 @@ function Invoke-STOPtelemetry {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $runOptions = @{ Mode=$Mode; DisableMDM=$DisableMDM; StatePath=$StatePath; WhatIf=[bool]$WhatIfPreference }
+    if($Mode -eq 'Menu' -and $WhatIfPreference){$Mode='Apply'}
+    if($Mode -eq 'Backup' -and -not $PSBoundParameters.ContainsKey('StatePath')){$StatePath=New-STSnapshotPath $StatePath}
+    $runOptions = @{ Mode=$Mode; DisableMDM=$DisableMDM; StatePath=$StatePath; WhatIf=[bool]$WhatIfPreference;NoAnimation=$NoAnimation }
     if ($PSBoundParameters.ContainsKey('Confirm')) { $runOptions.Confirm = $PSBoundParameters['Confirm'] }
-    try { exit (Invoke-STOPtelemetry @runOptions) }
+    try {
+        if($Mode -eq 'Menu'){exit (Start-STMenu -StatePath $StatePath -DisableMDM:$DisableMDM -NoAnimation:$NoAnimation)}
+        exit (Invoke-STOPtelemetry @runOptions)
+    }
     catch { Write-Error $_ -ErrorAction Continue; exit 1 }
 }
