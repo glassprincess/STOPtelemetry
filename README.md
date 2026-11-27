@@ -66,6 +66,4 @@ irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.3.0/Get-ST
 - Отключение Recall может удалить историю снимков. Блокировка AI-моделей может удалить их скачанные копии. Бэкап настроек эти данные не возвращает.
 - Перезапусти браузеры. Поддержка политик зависит от версии; проверь `brave://policy`, `chrome://policy`, `edge://policy`, `about:policies`. AI-сайты и новый самостоятельный Copilot app этим каталогом не блокируются.
 
-Пользовательские параметры применяются к аккаунту, под которым запущен PowerShell. Тесты в CI проверяют PowerShell 5.1/7 без изменения Windows; реальные Apply/Restore на чистой VM ещё не проверены.
-
 MIT · [LICENSE](LICENSE)
