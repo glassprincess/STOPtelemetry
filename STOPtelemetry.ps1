@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Reduces Windows diagnostic collection; disables SysMain by project policy.
+Disables selected Windows services, diagnostic collection and supported AI features.
 .DESCRIPTION
 Apply saves original values before changes. Audit and WhatIf do not write.
 Restore uses the same account and machine and refuses conflicting changes.
@@ -19,11 +19,17 @@ $ErrorActionPreference = 'Stop'
 
 function Get-STCatalog {
     param([switch]$DisableMDM)
-    foreach ($name in @('DiagTrack','WerSvc','SysMain')) {
+    foreach ($name in @(
+        'DiagTrack','WerSvc','SysMain','dmwappushservice',
+        'WdiServiceHost','WdiSystemHost','DPS','RemoteRegistry','Fax',
+        'SCPolicySvc','ScDeviceEnum','SCardSvr','TabletInputService',
+        'MapsBroker','lfsvc','RetailDemo','wisvc',
+        'XblAuthManager','XblGameSave','XboxNetApiSvc'
+    )) {
         [pscustomobject]@{ Id="service.$name"; Kind='Service'; Name=$name; Path=''; Value=$null; Remove=$false }
     }
     if ($DisableMDM) {
-        foreach ($name in @('dmwappushservice','DmEnrollmentSvc')) {
+        foreach ($name in @('DmEnrollmentSvc')) {
             [pscustomobject]@{ Id="service.$name"; Kind='Service'; Name=$name; Path=''; Value=$null; Remove=$false }
         }
     }
@@ -63,10 +69,56 @@ function Get-STCatalog {
         @('HKLM\SOFTWARE\Policies\Microsoft\Edge','DiagnosticData',0),
         @('HKCU\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo','Enabled',0),
         @('HKCU\Software\Microsoft\Windows\CurrentVersion\Privacy','TailoredExperiencesWithDiagnosticDataEnabled',0),
-        @('HKCU\Software\Microsoft\Siuf\Rules','NumberOfSIUFInPeriod',0)
+        @('HKCU\Software\Microsoft\Siuf\Rules','NumberOfSIUFInPeriod',0),
+        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveAIChatEnabled',0),
+        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveP3AEnabled',0),
+        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveStatsPingEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','MetricsReportingEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','GenAILocalFoundationalModelSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','GeminiSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','GeminiActOnWebSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','AIModeSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','ThirdPartyAiChatSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','ChromeSuggestionsSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','HelpMeWriteSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','CreateThemesSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','TabOrganizerSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','HistorySearchSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','DevToolsGenAiSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','TabCompareSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','AutofillPredictionSettings',2),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','TryOnYouSettings',2),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableTelemetry',1),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableFirefoxStudies',1),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Enabled',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Chatbot',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','SmartWindow',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','LinkPreviews',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','TabGroups',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Locked',1),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','HubsSidebarEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','Microsoft365CopilotChatIconEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','CopilotPageContext',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','EdgeEntraCopilotPageContext',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','CopilotNewTabPageEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','AllowBrowsingWithCopilot',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','AIGenThemesEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','GenAILocalFoundationalModelSettings',1),
+        @('HKCU\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot','TurnOffWindowsCopilot',1),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI','DisableAIDataAnalysis',1),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI','DisableClickToDo',1),
+        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableCocreator',1),
+        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableGenerativeFill',1),
+        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableImageCreator',1),
+        @('HKLM\SOFTWARE\Policies\WindowsNotepad','DisableAIFeatures',1)
     )
     foreach ($item in $reg) {
         [pscustomobject]@{ Id="registry.$($item[0])\$($item[1])"; Kind='Registry'; Path=$item[0]; Name=$item[1]; Value=$item[2]; Remove=$false }
+    }
+    foreach ($feature in @('Default','Translations','PDFAltText','SmartTabGroups','LinkPreviewKeyPoints','SidebarChatbot','SmartWindow','SpeechRecognition')) {
+        $path = 'HKLM\SOFTWARE\Policies\Mozilla\Firefox\AIControls\' + $feature
+        [pscustomobject]@{ Id="registry.$path\Value"; Kind='Registry'; Path=$path; Name='Value'; Type='String'; Value='blocked'; Remove=$false }
+        [pscustomobject]@{ Id="registry.$path\Locked"; Kind='Registry'; Path=$path; Name='Locked'; Value=1; Remove=$false }
     }
     [pscustomobject]@{ Id='registry.HKCU\Software\Microsoft\Siuf\Rules\PeriodInNanoSeconds'; Kind='Registry'; Path='HKCU\Software\Microsoft\Siuf\Rules'; Name='PeriodInNanoSeconds'; Value=$null; Remove=$true }
 }
@@ -205,7 +257,8 @@ function Get-STDesiredState {
     switch ($Operation.Kind) {
         'Registry' {
             if ($Operation.Remove) { return [pscustomobject]@{ Exists=$false } }
-            [pscustomobject]@{ Exists=$true; Type='DWord'; Value=[int]$Operation.Value }
+            $type = if ($null -ne $Operation.PSObject.Properties['Type']) { $Operation.Type } else { 'DWord' }
+            [pscustomobject]@{ Exists=$true; Type=$type; Value=$Operation.Value }
         }
         'Task' { [pscustomobject]@{ Exists=$true; Enabled=$false } }
         'Service' {
@@ -288,7 +341,7 @@ function Invoke-STOperations {
     $backup = if ($Mode -ne 'Audit') { Read-STBackup $StatePath $UserSid $MachineId } else { $null }
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.0.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.1.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -366,11 +419,16 @@ function Invoke-STOPtelemetry {
     $machine = Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Cryptography' 'MachineGuid'
     $machineId = [string]$machine.Value
     $preview = [bool]$WhatIfPreference
-    if (-not $preview -and $Mode -ne 'Audit' -and -not $PSCmdlet.ShouldProcess('Windows telemetry settings and SysMain', $Mode)) { return 0 }
-    Write-Host "STOPtelemetry 1.0.0 | $Mode | account: $($identity.Name)"
+    Write-Host "STOPtelemetry 1.1.0 | $Mode | account: $($identity.Name)"
     Write-Host 'SysMain is included by project choice; performance improvement is not guaranteed.'
     Write-Host 'Policy values do not prove zero network traffic; Windows edition and management policy can limit their effect.'
-    if ($DisableMDM) { Write-Warning 'MDM services will be disabled. Intune/work or school management can stop working.' }
+    if ($Mode -eq 'Apply') {
+        Write-Warning 'Expanded profile disables MDM push, troubleshooting, smart cards, location/offline maps, legacy touch input and Xbox Live services. These functions can stop working.'
+        Write-Warning 'Disabling Recall snapshots can delete existing Recall history. Settings backup cannot restore that history.'
+        Write-Host 'Modern TextInputManagementService, XboxGipSvc, GamingServices and Virtual Disk are preserved.'
+    }
+    if ($DisableMDM) { Write-Warning 'MDM enrollment is also disabled. Intune/work or school management can stop working.' }
+    if (-not $preview -and $Mode -ne 'Audit' -and -not $PSCmdlet.ShouldProcess('Expanded Windows service and AI policy catalog', $Mode)) { return 0 }
     $mutex = $null
     $locked = $false
     try {

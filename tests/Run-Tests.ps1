@@ -22,8 +22,12 @@ $sandbox = Join-Path $scratchBase ('STOPtelemetry-tests-' + [guid]::NewGuid().To
 try {
     $ops = @(Get-STCatalog)
     Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -eq 'SysMain' }).Count -eq 1) 'SysMain should be in the default profile.'
-    Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -in @('vds','DPS','WinDefend','dmwappushservice','DmEnrollmentSvc') }).Count -eq 0) 'Default profile must preserve ordinary Windows services and MDM.'
-    Assert (@(Get-STCatalog -DisableMDM | Where-Object { $_.Name -eq 'dmwappushservice' }).Count -eq 1) 'Explicit MDM option should include the push service.'
+    $requiredServices = @('dmwappushservice','DPS','WdiServiceHost','WdiSystemHost','RemoteRegistry','Fax','SCardSvr','ScDeviceEnum','SCPolicySvc','TabletInputService','MapsBroker','lfsvc','RetailDemo','wisvc','XblAuthManager','XblGameSave','XboxNetApiSvc')
+    foreach ($serviceName in $requiredServices) {
+        Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -eq $serviceName }).Count -eq 1) "Default catalog must disable $serviceName exactly once."
+    }
+    Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -in @('vds','WinDefend','DmEnrollmentSvc','TextInputManagementService','XboxGipSvc','GamingServices','GamingServicesNet') }).Count -eq 0) 'Preserve storage, protection, modern input and controller services.'
+    Assert (@(Get-STCatalog -DisableMDM | Where-Object { $_.Name -eq 'DmEnrollmentSvc' }).Count -eq 1) 'Explicit MDM option should additionally disable enrollment.'
     $tailoredPolicy = @($ops | Where-Object { $_.Name -eq 'DisableTailoredExperiencesWithDiagnosticData' })
     Assert ($tailoredPolicy[0].Path -eq 'HKCU\SOFTWARE\Policies\Microsoft\Windows\CloudContent') 'Tailored-experience policy must target the user hive.'
     $script:fixture = @{}
@@ -148,6 +152,55 @@ try {
     $b.Entries = @($b.Entries[0],$b.Entries[0])
     $b | ConvertTo-Json -Depth 15 | Set-Content $script:backupPath -Encoding UTF8
     Assert-Throws { Invoke-STOperations @typedArgs -Mode Apply } 'Duplicate backup IDs must be rejected before writing.'
+    $aiCases = @(
+        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveAIChatEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','GeminiSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','GenAILocalFoundationalModelSettings',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','HelpMeWriteSettings',2),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Enabled',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Locked',1),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\AIControls\Default','Value','blocked','String'),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\AIControls\Translations','Value','blocked','String'),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','Microsoft365CopilotChatIconEnabled',0),
+        @('HKLM\SOFTWARE\Policies\WindowsNotepad','DisableAIFeatures',1),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI','DisableAIDataAnalysis',1)
+    )
+    Assert (@($ops | Where-Object { $_.Name -eq 'GenAiDefaultSettings' }).Count -eq 0) 'Cloud-only default AI policy must not be presented as a working local switch.'
+    $script:fixture.Clear()
+    $script:backupPath = Join-Path $sandbox 'all-catalog.json'
+    foreach ($catalogOp in $ops) {
+        $initial = switch ($catalogOp.Kind) {
+            'Service' { [pscustomobject]@{Exists=$true;Start=3;Running=$true;DelayedExists=$false;Delayed=0} }
+            'Task' { [pscustomobject]@{Exists=$true;Enabled=$true} }
+            'Registry' { [pscustomobject]@{Exists=$false} }
+        }
+        $script:fixture[$catalogOp.Id] = $initial
+    }
+    $allArgs = @{Operations=$ops;StatePath=$script:backupPath;UserSid='S-test';MachineId='machine-test'}
+    $r = @(Invoke-STOperations @allArgs -Mode Apply)
+    Assert (@($r | Where-Object {$_.Status -in @('Error','Conflict')}).Count -eq 0) 'All expanded catalog operations must apply without engine errors.'
+    foreach ($aiCase in $aiCases) {
+        $caseId = "registry.$($aiCase[0])\$($aiCase[1])"
+        Assert ($script:fixture.ContainsKey($caseId)) "Missing AI policy: $caseId"
+        $caseType = if ($aiCase.Count -eq 4) { $aiCase[3] } else { 'DWord' }
+        Assert ($script:fixture[$caseId].Exists -and $script:fixture[$caseId].Type -eq $caseType -and $script:fixture[$caseId].Value -eq $aiCase[2]) "Incorrect effective local AI value for $caseId"
+    }
+    $beforeRepeatAll = $script:writes
+    $r = @(Invoke-STOperations @allArgs -Mode Apply)
+    Assert ($script:writes -eq $beforeRepeatAll -and @($r | Where-Object {$_.Status -ne 'AlreadySet'}).Count -eq 0) 'Every expanded operation must be a no-op on repeat Apply.'
+    $allSaved = Get-Content -Raw $script:backupPath | ConvertFrom-Json
+    $allSaved.Version = '1.0.0'
+    $allSaved | ConvertTo-Json -Depth 15 | Set-Content $script:backupPath -Encoding UTF8
+    $r = @(Invoke-STOperations @allArgs -Mode Restore)
+    Assert (@($r | Where-Object {$_.Status -in @('Error','Conflict')}).Count -eq 0) 'Restore must accept the version-1 backup schema and expanded catalog.'
+    foreach ($catalogOp in $ops) {
+        $restored = $script:fixture[$catalogOp.Id]
+        switch ($catalogOp.Kind) {
+            'Service' { Assert ($restored.Start -eq 3 -and $restored.Running) "Service baseline lost: $($catalogOp.Id)" }
+            'Task' { Assert $restored.Enabled "Task baseline lost: $($catalogOp.Id)" }
+            'Registry' { Assert (-not $restored.Exists) "Previously absent policy not removed: $($catalogOp.Id)" }
+        }
+    }
     Write-Host 'PASS: state engine, services, registry types, tasks, idempotency, preview, restore, conflicts and access failures.'
     $loader = Join-Path (Split-Path $PSScriptRoot) 'Get-STOPtelemetry.ps1'
     Assert (Test-Path -LiteralPath $loader) 'Release loader is missing.'
@@ -168,7 +221,7 @@ try {
     $script:payloadRuns = 0
     $script:payloadOptions = $null
     function Receive-STPayload($Uri, $Path) {
-        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.0.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
+        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.1.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
         [IO.File]::Copy($script:downloadSource, $Path)
     }
     function Start-STPayload($Path, $Options) {
