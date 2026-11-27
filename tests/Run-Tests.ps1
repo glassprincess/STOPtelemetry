@@ -224,7 +224,7 @@ try {
     $script:payloadRuns = 0
     $script:payloadOptions = $null
     function Receive-STPayload($Uri, $Path) {
-        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.2.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
+        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.2.1/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
         [IO.File]::Copy($script:downloadSource, $Path)
     }
     function Start-STPayload($Path, $Options) {
@@ -239,6 +239,7 @@ try {
     Assert (@(Get-ChildItem $sandbox -Directory -Filter 'STOPtelemetry-download-*').Count -eq 0) 'Loader must remove temporary downloads after success and failure.'
     Write-Host 'PASS: release loader hash rejection, pinned URL, option forwarding and cleanup.'
     & (Join-Path $PSScriptRoot 'Test-Menu.ps1') -ScratchRoot $ScratchRoot
+    & (Join-Path $PSScriptRoot 'Test-ServiceAdapter.ps1')
 } finally {
     if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($sandbox)) -ne $scratchBase) { throw 'Unsafe test cleanup path.' }
     [IO.Directory]::Delete($sandbox, $true)

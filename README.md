@@ -7,7 +7,7 @@
 Открой PowerShell **от имени администратора**:
 
 ```powershell
-irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.2.0/Get-STOPtelemetry.ps1' | iex
+irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.2.1/Get-STOPtelemetry.ps1' | iex
 ```
 
 Загрузчик проверяет SHA-256 и открывает меню. Перед меню проигрывается двухсекундная ASCII-анимация глаза. Пробел или Esc пропускают её.

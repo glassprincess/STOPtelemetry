@@ -239,7 +239,11 @@ function Write-STState {
             $delayed = if ($State.DelayedExists) {
                 [pscustomobject]@{ Exists=$true; Type='DWord'; Value=[int]$State.Delayed }
             } else { [pscustomobject]@{ Exists=$false } }
-            Write-STRegistry ('HKLM\SYSTEM\CurrentControlSet\Services\' + $Operation.Name) 'DelayedAutoStart' $delayed
+            $servicePath='HKLM\SYSTEM\CurrentControlSet\Services\' + $Operation.Name
+            $currentDelayed=Read-STRegistry $servicePath 'DelayedAutoStart'
+            if(-not (Test-STStateEqual ([pscustomobject]@{Kind='Registry'}) $currentDelayed $delayed)){
+                Write-STRegistry $servicePath 'DelayedAutoStart' $delayed
+            }
             $svc = Get-Service -Name $Operation.Name -ErrorAction Stop
             if ($State.Running) {
                 if ($svc.Status -ne 'Running') { $svc.Start() }
@@ -343,7 +347,7 @@ function Invoke-STOperations {
     $backup = if ($Mode -ne 'Audit') { Read-STBackup $StatePath $UserSid $MachineId } else { $null }
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.2.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.2.1'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -421,7 +425,7 @@ function New-STSnapshot {
         Test-STSavedState $op $current
         [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
     })
-    $snapshot=[pscustomobject]@{Schema=1;Version='1.2.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.2.1';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
     Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
     return [IO.Path]::GetFullPath($StatePath)
 }
@@ -525,12 +529,12 @@ function Show-STMenu {
     try{[Console]::Clear()}catch{}
     Write-Host ''
     if(Test-STCanAnimate -NoAnimation:$NoAnimation){
-        foreach($letter in '  STOPtelemetry  1.2.0'.ToCharArray()){
+        foreach($letter in '  STOPtelemetry  1.2.1'.ToCharArray()){
             Write-Host $letter -NoNewline -ForegroundColor White
             [Threading.Thread]::Sleep(5)
         }
         Write-Host ''
-    }else{Write-Host '  STOPtelemetry  1.2.0' -ForegroundColor White}
+    }else{Write-Host '  STOPtelemetry  1.2.1' -ForegroundColor White}
     Write-Host '  Services / privacy / AI' -ForegroundColor Gray
     Write-Host ('  '+('-'*52)) -ForegroundColor DarkGray
     Write-Host '  [1]  Check status'
@@ -606,7 +610,7 @@ function Invoke-STOPtelemetry {
     $machine = Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Cryptography' 'MachineGuid'
     $machineId = [string]$machine.Value
     $preview = [bool]$WhatIfPreference
-    Write-Host "STOPtelemetry 1.2.0 | $Mode | $($identity.Name)"
+    Write-Host "STOPtelemetry 1.2.1 | $Mode | $($identity.Name)"
     if ($Mode -eq 'Apply') {
         Write-Warning 'Disables MDM push, troubleshooting, smart cards, location/maps, legacy touch input and Xbox Live.'
         Write-Warning 'Recall history may be deleted. Backup contains settings only.'
