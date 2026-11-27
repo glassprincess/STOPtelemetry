@@ -51,18 +51,25 @@ try {
     $frames=@(Get-STIntroFrames)
     $duration=($frames | Measure-Object -Property DurationMs -Sum).Sum
     Assert ($duration -ge 1800 -and $duration -le 2400) 'Eye animation must last about two seconds.'
+    Assert ($frames.Count -ge 60) 'Eye must use at least 60 frames for smooth motion.'
     foreach($frame in $frames) {
         $lines=$frame.Text.Split("`n")
-        Assert ($lines.Count -eq 17) 'Eye frame height must stay fixed.'
-        foreach($line in $lines){Assert ($line.Length -eq 65 -and $line -notmatch '[^ -~]') 'Eye frames must be fixed-width printable ASCII.'}
+        Assert ($lines.Count -eq 23) 'Eye frame height must stay fixed.'
+        foreach($line in $lines){Assert ($line.Length -eq 73 -and $line -notmatch '[^ -~]') 'Eye frames must be fixed-width printable ASCII.'}
     }
     Assert ($frames[0].Text -eq $frames[-1].Text) 'Eye must start and end closed.'
-    Assert (@($frames.Text | Select-Object -Unique).Count -ge 10) 'Eye must open and move its pupil, not repeat a static logo.'
+    Assert (@($frames.Text | Select-Object -Unique).Count -ge 40) 'Eye must move smoothly through distinct positions.'
     Assert (-not (Test-STCanAnimate -NoAnimation)) 'NoAnimation must disable motion.'
     if([Console]::IsOutputRedirected){Assert (-not (Test-STCanAnimate)) 'Redirected output must not animate.'}
+    $bannerSource=[IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'assets/banner.txt')).Replace("`r`n","`n").TrimEnd("`r","`n")
+    Assert ((Get-STBanner -Columns 120).Replace("`r`n","`n").TrimEnd("`r","`n") -ceq $bannerSource) 'Wide terminal must render the supplied banner exactly.'
+    Assert ((Get-STBanner -Columns 50) -ceq 'STOPTelemetry') 'Narrow terminal must use a readable compact title.'
+    $menuText=(& {Show-STMenu -StatePath (Join-Path $sandbox 'state.json') -DisableMDM $false -NoAnimation} 6>&1 | ForEach-Object {$_.ToString()}) -join "`n"
+    Assert ($menuText -match '\[1\]\s+Start STOPtelemetry script' -and $menuText -match '\[2\]\s+Check status' -and $menuText -match '\[4\]\s+Restore backup') 'Menu must show the new action labels and numbers.'
+    Assert ($menuText -notmatch 'Preview changes|[0-9]+\.[0-9]+\.[0-9]+') 'Menu must not contain preview or a version label.'
 
     $script:menuInputs=New-Object Collections.Queue
-    foreach($key in @('invalid','1','2','3','4','5','0')){$script:menuInputs.Enqueue($key)}
+    foreach($key in @('invalid','5','1','2','3','4','0')){$script:menuInputs.Enqueue($key)}
     $script:menuCalls=New-Object Collections.ArrayList
     function Test-STInteractive {return $true}
     function Show-STIntro {param([switch]$NoAnimation)}
@@ -77,14 +84,13 @@ try {
         return 0
     }
     $code=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
-    Assert ($code -eq 0 -and $script:menuCalls.Count -eq 5) 'Invalid input must not dispatch an action; exit must return normally.'
-    Assert ($script:menuCalls[0].Mode -eq 'Audit') 'Status menu must run Audit.'
-    Assert ($script:menuCalls[1].Mode -eq 'Apply' -and $script:menuCalls[1].Preview) 'Preview menu must use Apply WhatIf.'
+    Assert ($code -eq 0 -and $script:menuCalls.Count -eq 4) 'Invalid input and removed option 5 must not dispatch an action.'
+    Assert ($script:menuCalls[0].Mode -eq 'Apply' -and -not $script:menuCalls[0].Preview) 'Option 1 must start Apply.'
+    Assert ($script:menuCalls[1].Mode -eq 'Audit') 'Option 2 must check status.'
     Assert ($script:menuCalls[2].Mode -eq 'Backup' -and $script:menuCalls[2].StatePath -ne (Join-Path $sandbox 'state.json')) 'Manual backup must use a distinct snapshot path.'
-    Assert ($script:menuCalls[3].Mode -eq 'Apply' -and -not $script:menuCalls[3].Preview) 'Apply menu must dispatch Apply.'
-    Assert ($script:menuCalls[4].Mode -eq 'Restore' -and $script:menuCalls[4].StatePath -eq $snapshotPath) 'Restore menu must use the selected snapshot.'
+    Assert ($script:menuCalls[3].Mode -eq 'Restore' -and $script:menuCalls[3].StatePath -eq $snapshotPath) 'Option 4 must restore the selected snapshot.'
     function Select-STRestorePath {param($StatePath) return $null}
-    $script:menuInputs.Enqueue('5');$script:menuInputs.Enqueue('0')
+    $script:menuInputs.Enqueue('4');$script:menuInputs.Enqueue('0')
     $prior=$script:menuCalls.Count
     $null=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
     Assert ($script:menuCalls.Count -eq $prior) 'Canceling backup selection must not restore anything.'

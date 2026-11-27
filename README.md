@@ -7,23 +7,22 @@
 Открой PowerShell **от имени администратора**:
 
 ```powershell
-irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.2.1/Get-STOPtelemetry.ps1' | iex
+irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.3.0/Get-STOPtelemetry.ps1' | iex
 ```
 
-Загрузчик проверяет SHA-256 и открывает меню. Перед меню проигрывается двухсекундная ASCII-анимация глаза. Пробел или Esc пропускают её.
+Загрузчик проверяет SHA-256 и открывает меню с ASCII-заголовком. Перед меню проигрывается анимация глаза из 72 кадров. Пробел или Esc пропускают её.
 
 ## Меню
 
 ```text
-[1] Check status      Проверить текущее состояние
-[2] Preview changes   Показать изменения без применения
-[3] Create backup     Сохранить отдельный бэкап
-[4] Apply changes     Применить настройки
-[5] Restore backup    Выбрать бэкап и восстановить
-[0] Exit              Выйти
+[1] Start STOPtelemetry script   Запустить скрипт
+[2] Check status                Проверить текущее состояние
+[3] Create backup               Сохранить отдельный бэкап
+[4] Restore backup              Выбрать бэкап и восстановить
+[0] Exit                        Выйти
 ```
 
-Ничего не применяется до выбора Apply. Во время операций отображается прогресс. `-NoAnimation` отключает анимации.
+Настройки применяются только после выбора `1`. Во время операций отображается прогресс. `-NoAnimation` отключает анимации. На узком терминале вместо большого заголовка выводится `STOPTelemetry`.
 
 ## Без меню
 

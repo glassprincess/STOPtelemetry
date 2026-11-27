@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
 Disables selected Windows services, diagnostic collection and supported AI features.
@@ -347,7 +347,7 @@ function Invoke-STOperations {
     $backup = if ($Mode -ne 'Audit') { Read-STBackup $StatePath $UserSid $MachineId } else { $null }
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.2.1'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.3.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -425,7 +425,7 @@ function New-STSnapshot {
         Test-STSavedState $op $current
         [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
     })
-    $snapshot=[pscustomobject]@{Schema=1;Version='1.2.1';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.3.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
     Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
     return [IO.Path]::GetFullPath($StatePath)
 }
@@ -443,36 +443,59 @@ function Test-STInteractive {
 function Test-STCanAnimate {
     param([switch]$NoAnimation)
     if($NoAnimation -or -not (Test-STInteractive)){return $false}
-    try{return [Console]::WindowWidth -ge 69 -and [Console]::WindowHeight -ge 22}catch{return $false}
+    try{return [Console]::WindowWidth -ge 77 -and [Console]::WindowHeight -ge 25}catch{return $false}
 }
 
 function Get-STEyeFrame {
     param([double]$Open=1,[double]$PupilX=0,[double]$PupilY=0)
-    $texture='.,:;clodxkO0KXNWM'
-    $lines=for($y=0;$y -lt 17;$y++){
-        $row=New-Object char[] 65
-        for($x=0;$x -lt 65;$x++){
+    $texture=' .,:;iloxdkO0KXNWMB@'
+    $lines=for($y=0;$y -lt 23;$y++){
+        $row=New-Object char[] 73
+        for($x=0;$x -lt 73;$x++){
             $row[$x]=' '
-            $nx=($x-32)/32.0
+            $nx=($x-36)/35.0
             if([math]::Abs($nx) -ge 1){continue}
             if($Open -lt 0.02){
-                if($y -eq (8+[int][math]::Round(1.4*$nx*$nx))){$row[$x]='.'}
+                if($y -eq (11+[int][math]::Round(1.3*$nx*$nx))){$row[$x]=if([math]::Abs($nx) -lt 0.65){':'}else{'.'}}
                 continue
             }
-            $half=6.8*[math]::Pow(1-$nx*$nx,0.7)*$Open
-            $dy=$y-8
-            $edge=[math]::Abs([math]::Abs($dy)-$half)
-            if($edge -lt 0.65){$row[$x]=if($edge -lt 0.25){'c'}else{':'};continue}
-            if([math]::Abs($dy) -ge $half){continue}
-            $ix=($x-32-$PupilX)/13.0
-            $iy=($dy-$PupilY)/6.2
+            $shape=[math]::Pow(1-$nx*$nx,0.72)
+            $tilt=0.45*$nx
+            $upper=11+$tilt-7.2*$shape*$Open
+            $lower=11+$tilt+5.2*$shape*$Open
+            $upperEdge=[math]::Abs($y-$upper)
+            $lowerEdge=[math]::Abs($y-$lower)
+            if($upperEdge -lt 0.58){$row[$x]=if($upperEdge -lt 0.24){'x'}else{'c'};continue}
+            if($lowerEdge -lt 0.5){$row[$x]=if($lowerEdge -lt 0.2){';'}else{'.'};continue}
+            if($y -lt $upper){
+                $fold=$upper-1.3-0.6*$shape*$Open
+                if($Open -gt 0.2 -and [math]::Abs($y-$fold) -lt 0.28 -and [math]::Abs($nx) -lt 0.91){$row[$x]='.'}
+                if($Open -gt 0.4 -and $x%7 -eq 0 -and $upper-$y -lt 1.3){$row[$x]=':'}
+                continue
+            }
+            if($y -gt $lower){
+                if($Open -gt 0.3 -and [math]::Abs($y-($lower+1.5*$shape)) -lt 0.2){$row[$x]='.'}
+                continue
+            }
+            $ix=($x-36-$PupilX)/12.8
+            $iy=($y-11-$PupilY)/6.4
             $radius=[math]::Sqrt($ix*$ix+$iy*$iy)
-            if($radius -lt 0.34){
-                if($ix -lt -0.12 -and $iy -lt -0.12){$row[$x]=';'}
-            }elseif($radius -lt 1){
-                $shade=6+[int](5*[math]::Abs([math]::Sin($x*1.8+$y*2.3)))+[int](3*(1-$radius))
+            $highlight=(($ix+0.25)*($ix+0.25)/0.014+(($iy+0.34)*($iy+0.34))/0.009) -lt 1
+            if($highlight){$row[$x]='W';continue}
+            if($radius -lt 0.31){continue}
+            if($radius -lt 1.03){
+                $angle=[math]::Atan2($iy,$ix)
+                $fiber=[math]::Abs([math]::Sin(39*$angle+11*$radius+1.7*[math]::Sin(13*$angle)))
+                $ring=0.5+0.5*[math]::Cos(44*$radius)
+                $shade=7+[int](7*$fiber)+[int](2*$ring)
+                if($radius -gt 0.91){$shade=4+[int](4*$fiber)}
+                if($radius -lt 0.43){$shade+=1}
                 $row[$x]=$texture[[math]::Min($texture.Length-1,$shade)]
-            }elseif((($x+3*$y)%11) -eq 0){$row[$x]='.'}
+            }else{
+                $edgeShade=[math]::Min($y-$upper,$lower-$y)
+                if($edgeShade -lt 1.1){$row[$x]=':'}
+                elseif((($x+3*$y)%9) -eq 0 -or [math]::Abs([math]::Sin($x*0.21+$y*0.8)) -lt 0.08){$row[$x]='.'}
+            }
         }
         -join $row
     }
@@ -480,38 +503,44 @@ function Get-STEyeFrame {
 }
 
 function Get-STIntroFrames {
-    foreach($open in @(0,0.15,0.3,0.55,0.8,1)){
-        [pscustomobject]@{Text=(Get-STEyeFrame -Open $open);DurationMs=95}
+    for($i=0;$i -lt 18;$i++){
+        $open=0.5-0.5*[math]::Cos([math]::PI*$i/17)
+        [pscustomobject]@{Text=(Get-STEyeFrame -Open $open);DurationMs=30}
     }
-    foreach($look in @(0,3,6,3,0,-3,-6,-3,0)){
-        [pscustomobject]@{Text=(Get-STEyeFrame -PupilX $look -PupilY (-1.5*[math]::Sin([math]::PI*($look+6)/12)));DurationMs=95}
+    for($i=0;$i -lt 36;$i++){
+        $phase=2*[math]::PI*(0.5-0.5*[math]::Cos([math]::PI*$i/35))
+        [pscustomobject]@{Text=(Get-STEyeFrame -PupilX (6.5*[math]::Sin($phase)) -PupilY (1.5*([math]::Cos($phase)-1)));DurationMs=30}
     }
-    foreach($open in @(1,0.8,0.55,0.3,0.15,0)){
-        [pscustomobject]@{Text=(Get-STEyeFrame -Open $open);DurationMs=95}
+    for($i=0;$i -lt 18;$i++){
+        $open=0.5+0.5*[math]::Cos([math]::PI*$i/17)
+        [pscustomobject]@{Text=(Get-STEyeFrame -Open $open);DurationMs=30}
     }
 }
 
 function Show-STIntro {
     param([switch]$NoAnimation)
     if(-not (Test-STCanAnimate -NoAnimation:$NoAnimation)){return}
+    $frames=@(Get-STIntroFrames)
     $visible=[Console]::CursorVisible
     $color=[Console]::ForegroundColor
     try{
         [Console]::Clear()
         [Console]::CursorVisible=$false
         [Console]::ForegroundColor=[ConsoleColor]::Gray
-        $left=[math]::Max(0,[int](([Console]::WindowWidth-65)/2))
-        $top=[math]::Max(0,[int](([Console]::WindowHeight-20)/2))
-        [Console]::SetCursorPosition($left,$top+18)
-        [Console]::Write('STOPtelemetry                 SPACE / ESC to skip')
-        foreach($frame in @(Get-STIntroFrames)){
+        $left=[math]::Max(0,[int](([Console]::WindowWidth-73)/2))
+        $top=[math]::Max(0,[int](([Console]::WindowHeight-23)/2))
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        $deadline=0
+        foreach($frame in $frames){
             if([Console]::KeyAvailable){$null=[Console]::ReadKey($true);break}
             $lines=$frame.Text.Split("`n")
             for($y=0;$y -lt $lines.Count;$y++){
                 [Console]::SetCursorPosition($left,$top+$y)
                 [Console]::Write($lines[$y])
             }
-            [Threading.Thread]::Sleep($frame.DurationMs)
+            $deadline+=$frame.DurationMs
+            $remaining=$deadline-$clock.ElapsedMilliseconds
+            if($remaining -gt 0){[Threading.Thread]::Sleep([int]$remaining)}
         }
     }catch{
         # Resizing or closing a terminal must not interrupt the script.
@@ -524,24 +553,40 @@ function Show-STIntro {
 function Read-STMenuInput {param([string]$Prompt) Read-Host $Prompt}
 function Wait-STMenuReturn {$null=Read-STMenuInput 'ENTER to return'}
 
+function Get-STBanner {
+    param([int]$Columns=120)
+    $banner=@'
+  ██████ ▄▄▄█████▓ ▒█████   ██▓███  ▄▄▄█████▓▓█████  ██▓    ▓█████  ███▄ ▄███▓▓█████▄▄▄█████▓ ██▀███ ▓██   ██▓
+▒██    ▒ ▓  ██▒ ▓▒▒██▒  ██▒▓██░  ██▒▓  ██▒ ▓▒▓█   ▀ ▓██▒    ▓█   ▀ ▓██▒▀█▀ ██▒▓█   ▀▓  ██▒ ▓▒▓██ ▒ ██▒▒██  ██▒
+░ ▓██▄   ▒ ▓██░ ▒░▒██░  ██▒▓██░ ██▓▒▒ ▓██░ ▒░▒███   ▒██░    ▒███   ▓██    ▓██░▒███  ▒ ▓██░ ▒░▓██ ░▄█ ▒ ▒██ ██░
+  ▒   ██▒░ ▓██▓ ░ ▒██   ██░▒██▄█▓▒ ▒░ ▓██▓ ░ ▒▓█  ▄ ▒██░    ▒▓█  ▄ ▒██    ▒██ ▒▓█  ▄░ ▓██▓ ░ ▒██▀▀█▄   ░ ▐██▓░
+▒██████▒▒  ▒██▒ ░ ░ ████▓▒░▒██▒ ░  ░  ▒██▒ ░ ░▒████▒░██████▒░▒████▒▒██▒   ░██▒░▒████▒ ▒██▒ ░ ░██▓ ▒██▒ ░ ██▒▓░
+▒ ▒▓▒ ▒ ░  ▒ ░░   ░ ▒░▒░▒░ ▒▓▒░ ░  ░  ▒ ░░   ░░ ▒░ ░░ ▒░▓  ░░░ ▒░ ░░ ▒░   ░  ░░░ ▒░ ░ ▒ ░░   ░ ▒▓ ░▒▓░  ██▒▒▒
+░ ░▒  ░ ░    ░      ░ ▒ ▒░ ░▒ ░         ░     ░ ░  ░░ ░ ▒  ░ ░ ░  ░░  ░      ░ ░ ░  ░   ░      ░▒ ░ ▒░▓██ ░▒░
+░  ░  ░    ░      ░ ░ ░ ▒  ░░         ░         ░     ░ ░      ░   ░      ░      ░    ░        ░░   ░ ▒ ▒ ░░
+      ░               ░ ░                       ░  ░    ░  ░   ░  ░       ░      ░  ░           ░     ░ ░
+                                                                                                      ░ ░
+'@
+    $width=($banner.Split("`n") | ForEach-Object {$_.TrimEnd("`r").Length} | Measure-Object -Maximum).Maximum
+    if($Columns -lt $width){return 'STOPTelemetry'}
+    return $banner
+}
+
 function Show-STMenu {
     param([string]$StatePath,[bool]$DisableMDM,[switch]$NoAnimation)
     try{[Console]::Clear()}catch{}
     Write-Host ''
-    if(Test-STCanAnimate -NoAnimation:$NoAnimation){
-        foreach($letter in '  STOPtelemetry  1.2.1'.ToCharArray()){
-            Write-Host $letter -NoNewline -ForegroundColor White
-            [Threading.Thread]::Sleep(5)
-        }
-        Write-Host ''
-    }else{Write-Host '  STOPtelemetry  1.2.1' -ForegroundColor White}
-    Write-Host '  Services / privacy / AI' -ForegroundColor Gray
+    $columns=120
+    try{if([Console]::WindowWidth -gt 0){$columns=[Console]::WindowWidth}}catch{}
+    foreach($line in (Get-STBanner -Columns $columns).Split("`n")){
+        Write-Host $line.TrimEnd("`r") -ForegroundColor White
+        if(Test-STCanAnimate -NoAnimation:$NoAnimation){[Threading.Thread]::Sleep(10)}
+    }
     Write-Host ('  '+('-'*52)) -ForegroundColor DarkGray
-    Write-Host '  [1]  Check status'
-    Write-Host '  [2]  Preview changes'
+    Write-Host '  [1]  Start STOPtelemetry script'
+    Write-Host '  [2]  Check status'
     Write-Host '  [3]  Create backup'
-    Write-Host '  [4]  Apply changes'
-    Write-Host '  [5]  Restore backup'
+    Write-Host '  [4]  Restore backup'
     Write-Host '  [0]  Exit'
     Write-Host ('  '+('-'*52)) -ForegroundColor DarkGray
     $baseline=if(Test-Path -LiteralPath $StatePath){'saved'}else{'not created'}
@@ -576,15 +621,14 @@ function Start-STMenu {
         Show-STMenu -StatePath $StatePath -DisableMDM ([bool]$DisableMDM) -NoAnimation:$NoAnimation
         $choice=Read-STMenuInput 'Select'
         if($choice -eq '0'){return 0}
-        if($choice -notin @('1','2','3','4','5')){continue}
+        if($choice -notin @('1','2','3','4')){continue}
         try{
             $action=@{DisableMDM=$DisableMDM;StatePath=$StatePath;NoAnimation=$NoAnimation}
             switch($choice){
-                '1' {$action.Mode='Audit'}
-                '2' {$action.Mode='Apply';$action.WhatIf=$true}
+                '1' {$action.Mode='Apply'}
+                '2' {$action.Mode='Audit'}
                 '3' {$action.Mode='Backup';$action.StatePath=New-STSnapshotPath $StatePath}
-                '4' {$action.Mode='Apply'}
-                '5' {
+                '4' {
                     $selected=Select-STRestorePath $StatePath
                     if(-not $selected){continue menuLoop}
                     $action.Mode='Restore';$action.StatePath=$selected
@@ -610,7 +654,7 @@ function Invoke-STOPtelemetry {
     $machine = Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Cryptography' 'MachineGuid'
     $machineId = [string]$machine.Value
     $preview = [bool]$WhatIfPreference
-    Write-Host "STOPtelemetry 1.2.1 | $Mode | $($identity.Name)"
+    Write-Host "STOPTelemetry | $Mode | $($identity.Name)"
     if ($Mode -eq 'Apply') {
         Write-Warning 'Disables MDM push, troubleshooting, smart cards, location/maps, legacy touch input and Xbox Live.'
         Write-Warning 'Recall history may be deleted. Backup contains settings only.'
