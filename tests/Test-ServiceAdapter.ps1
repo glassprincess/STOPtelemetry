@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.ServiceProcess
 . (Join-Path (Split-Path $PSScriptRoot) 'STOPtelemetry.ps1')
 function Assert($Condition,[string]$Message){if(-not $Condition){throw "FAIL: $Message"}}
 $script:registryWrites=0
