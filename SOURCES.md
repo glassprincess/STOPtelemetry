@@ -1,6 +1,6 @@
 # Источники и область изменений
 
-Проверено 2026-11-27. Сторонние страницы использованы для отбора кандидатов; текст их объяснений не копировался. Названия политик и назначение служб сверены с первичными источниками.
+Проверено 2026-11-28. Сторонние страницы использованы для отбора кандидатов; текст их объяснений не копировался. Названия политик и назначение служб сверены с первичными источниками.
 
 ## Win11Debloat
 
@@ -68,3 +68,30 @@ Modern TextInputManagementService сохраняется. Microsoft [объяс�
 AIControls поддерживается с Firefox 149.0.2 / ESR 153. Старые GenerativeAI и отдельные устаревшие Chrome/Edge-политики оставлены для соответствующих версий; не выдаются за работающие на любой новой версии. TurnOffWindowsCopilot не относится к новому самостоятельному Copilot app. DisableClickToDo по текущей документации имеет ограничения доступности, включая Insider. Нулевой трафик всех программ, блокировка AI на сайтах и анонимность не заявляются.
 
 DisableAIDataAnalysis может удалить снимки Recall; блокировка локальных моделей также может удалить их скачанные файлы. Restore возвращает настройки и типы значений, но не эти данные. Операции с защитой, ACL, hosts, общими firewall-адресами и файлами браузерных профилей не добавлялись.
+
+
+## Дополнения 1.4: Normal и Advanced
+
+[PRIVACY.md](PRIVACY.md) объясняет назначение каждого отключения и последствия. Назначение службы не доказывает отправку данных: функциональные службы не объявляются телеметрическими без подтверждения.
+
+| Пункт | Значения и первичный источник |
+| --- | --- |
+| Данные ввода | [TextInput](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-textinput#allowlinguisticdatacollection), HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\TextInput, AllowLinguisticDataCollection=0 |
+| Буфер обмена | [Privacy](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#allowcrossdeviceclipboard), HKLM\SOFTWARE\Policies\Microsoft\Windows\System, AllowCrossDeviceClipboard=0 |
+| Доступ к диагностике приложений | [LetAppsGetDiagnosticInfo](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#letappsgetdiagnosticinfo)=2; индивидуальные исключения сохраняются и отмечаются Conditional |
+| Firefox agent | [DisableDefaultBrowserAgent](https://firefox-admin-docs.mozilla.org/reference/policies/disabledefaultbrowseragent/)=1 |
+| Chrome URL metrics | [Chromium YAML](https://github.com/chromium/chromium/blob/main/components/policy/resources/templates/policy_definitions/Miscellaneous/UrlKeyedAnonymizedDataCollectionEnabled.yaml), UrlKeyedAnonymizedDataCollectionEnabled=0, Chrome 69+ |
+| Облачная орфография | [Chromium SpellCheckServiceEnabled](https://github.com/chromium/chromium/blob/main/components/policy/resources/templates/policy_definitions/Miscellaneous/SpellCheckServiceEnabled.yaml)=0; [Edge MicrosoftEditorProofingEnabled](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/MicrosoftEditorProofingEnabled)=0, Edge 105+, ограничение личных MSA-профилей |
+| MSRT | [Управление соединениями](https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services): HKLM\Software\Policies\Microsoft\MRT, DontReportInfectionInformation=1 |
+| PowerShell | [about_Telemetry](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_telemetry#disable-telemetry), POWERSHELL_TELEMETRY_OPTOUT=1 в машинном окружении и окружении текущего пользователя; нужна новая сессия входа |
+| Advanced/Search | [Search CSP](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-search): AllowCloudSearch=0, DisableWebSearch=1, ConnectedSearchUseWeb=0. Веб-политики ограничены редакциями; [DisableSearchBoxSuggestions](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-windowsexplorer#disablesearchboxsuggestions)=1 документирован для локальной истории Проводника |
+| Advanced/SearchSuggestions | [Firefox SearchSuggestEnabled](https://firefox-admin-docs.mozilla.org/reference/policies/searchsuggestenabled/)=0, [FirefoxSuggest](https://firefox-admin-docs.mozilla.org/reference/policies/firefoxsuggest/) отключён/Locked=1; OnlineEnabled с Firefox 146, ImproveSuggest оставлен для старых версий. [Edge SearchSuggestEnabled](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/SearchSuggestEnabled)=0 с ограничением MSA-профиля. Для Chrome/Brave тот же Chromium policy key; принятие проверяется в policy page |
+| Advanced/EdgeBackground | [BackgroundModeEnabled](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/BackgroundModeEnabled)=0, [StartupBoostEnabled](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/StartupBoostEnabled)=0 |
+| Advanced/Copilot | [Manage Windows Copilot](https://learn.microsoft.com/en-us/windows/client-management/manage-windows-copilot): Get-AppxPackage -Name Microsoft.Copilot и Remove-AppxPackage только для текущего аккаунта. Не используется ограниченная RemoveMicrosoftCopilotApp как универсальная политика. AppLocker не настраивается |
+| Advanced/Recall | [AllowRecallEnablement](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai#allowrecallenablement)=0, Windows 11 24H2 KB5055627+, build 26100.3915; Pro/Enterprise/Education; удаляет компонент и снимки |
+| Advanced/Office | [Privacy controls](https://learn.microsoft.com/en-us/microsoft-365-apps/privacy/manage-privacy-controls): HKCU\Software\Policies\Microsoft\office\common\clienttelemetry, SendTelemetry=3; office\16.0\common\privacy, UserContentDisabled/DownloadContentDisabled/ControllerConnectedServicesEnabled/DisconnectedState=2 |
+| Advanced/Developer | [VS Code policies](https://code.visualstudio.com/docs/enterprise/policies), HKLM\Software\Policies\Microsoft\VSCode, TelemetryLevel=off (REG_SZ), VS Code 1.99+ ([исходное определение политики](https://github.com/microsoft/vscode/blob/main/src/vs/platform/telemetry/common/telemetryService.ts)); [VS Code telemetry](https://code.visualstudio.com/docs/enterprise/telemetry), [.NET SDK](https://learn.microsoft.com/en-us/dotnet/core/tools/telemetry): DOTNET_CLI_TELEMETRY_OPTOUT=1 |
+
+Известные несовместимости пропускаются при Apply. Проверка минимальной версии не доказывает поддержку всех лицензий, каналов и аккаунтов. Unknown означает отсутствие достоверной проверки поддержки; Conditional указывает известное ограничение. Встроенные браузерные страницы политик и сетевые замеры не подменяются чтением реестра. Наличие обновления после проверки не делает неизвестную политику подтверждённой.
+
+Форумы использовались для поиска кандидатов и ограничений: [инструменты Windows](https://discuss.privacyguides.net/t/best-tool-to-disable-telemetry-on-win11/18516), [настройка Windows](https://discuss.privacyguides.net/t/instructions-on-hardening-windows-what-i-have-learnt-so-far/16102), [ограничения DNS-фильтрации](https://discuss.privacyguides.net/t/nextdns-to-block-tracking/15037). Форумные сообщения не заменяют документацию производителя.

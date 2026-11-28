@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 — 2026-11-28
+
+- Normal: запрет отправки данных ввода, синхронизации буфера, Firefox Default Browser Agent, Chrome URL metrics/облачной орфографии, Edge Microsoft Editor, отчётов MSRT, телеметрии PowerShell 7 и доступа приложений к диагностике других приложений.
+- После запуска — выбор Normal / Advanced. В Advanced семь отдельных вопросов; Enter — да, Backspace — нет, Esc отменяет весь запуск до изменений.
+- Дополнения Advanced: веб/облачный поиск Windows, подсказки браузеров, фон Edge, удаление Copilot текущего аккаунта, компонент Recall, политики Office, VS Code/.NET.
+- Check status разделяет Normal/Advanced, проверяет известные ограничения редакции/сборки/версии, отмечает локальную проверку и изменения относительно baseline. Повреждённый baseline не мешает чтению текущего состояния.
+- Бэкапы совместимы со схемой 1; ручные снимки и Restore включают Advanced. Удалённый Copilot требует ручной переустановки из Microsoft Store, о чём Restore сообщает статусом ManualRestore и кодом 1.
+- Добавлен PRIVACY.md с назначением каждого отключения, причинами, последствиями и границами защиты; ссылка размещена в README.
+
 ## 1.3.0 — 2026-11-28
 
 - Меню: 1 — Start STOPtelemetry script, 2 — Check status, 3 — Create backup, 4 — Restore backup, 0 — Exit. Предпросмотр убран из меню; -WhatIf сохранён в CLI.

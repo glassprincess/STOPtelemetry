@@ -12,13 +12,14 @@ param(
     [ValidateSet('Menu','Apply','Audit','Backup','Restore')][string]$Mode = 'Menu',
     [switch]$DisableMDM,
     [switch]$NoAnimation,
+    [string]$AdvancedOptions = '',
     [string]$StatePath = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'STOPtelemetry\state.json')
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-STCatalog {
+function Get-STBaseCatalog {
     param([switch]$DisableMDM)
     foreach ($name in @(
         'DiagTrack','WerSvc','SysMain','dmwappushservice',
@@ -111,7 +112,15 @@ function Get-STCatalog {
         @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableCocreator',1),
         @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableGenerativeFill',1),
         @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableImageCreator',1),
-        @('HKLM\SOFTWARE\Policies\WindowsNotepad','DisableAIFeatures',1)
+        @('HKLM\SOFTWARE\Policies\WindowsNotepad','DisableAIFeatures',1),
+        @('HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\TextInput','AllowLinguisticDataCollection',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\System','AllowCrossDeviceClipboard',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableDefaultBrowserAgent',1),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','UrlKeyedAnonymizedDataCollectionEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','SpellCheckServiceEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','MicrosoftEditorProofingEnabled',0),
+        @('HKLM\Software\Policies\Microsoft\MRT','DontReportInfectionInformation',1),
+        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy','LetAppsGetDiagnosticInfo',2)
     )
     foreach ($item in $reg) {
         [pscustomobject]@{ Id="registry.$($item[0])\$($item[1])"; Kind='Registry'; Path=$item[0]; Name=$item[1]; Value=$item[2]; Remove=$false }
@@ -122,6 +131,249 @@ function Get-STCatalog {
         [pscustomobject]@{ Id="registry.$path\Locked"; Kind='Registry'; Path=$path; Name='Locked'; Value=1; Remove=$false }
     }
     [pscustomobject]@{ Id='registry.HKCU\Software\Microsoft\Siuf\Rules\PeriodInNanoSeconds'; Kind='Registry'; Path='HKCU\Software\Microsoft\Siuf\Rules'; Name='PeriodInNanoSeconds'; Value=$null; Remove=$true }
+    New-STRegistryOperation 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' 'POWERSHELL_TELEMETRY_OPTOUT' '1' -Type String
+    New-STRegistryOperation 'HKCU\Environment' 'POWERSHELL_TELEMETRY_OPTOUT' '1' -Type String
+}
+
+function New-STRegistryOperation {
+    param([string]$Path,[string]$Name,$Value,[string]$Type='DWord')
+    [pscustomobject]@{Id="registry.$Path\$Name";Kind='Registry';Path=$Path;Name=$Name;Value=$Value;Type=$Type;Remove=$false}
+}
+
+function Get-STAdvancedFeatures {
+    @(
+        [pscustomobject]@{Id='Search';Title='Disable Windows web and cloud search';Consequence='Local search stays available. Web results and OneDrive/SharePoint search are removed; Windows edition limits apply.'},
+        [pscustomobject]@{Id='SearchSuggestions';Title='Disable browser search suggestions';Consequence='Stops sending typed text for search suggestions. Local history/bookmark suggestions stay available.'},
+        [pscustomobject]@{Id='EdgeBackground';Title='Disable Edge background mode and Startup Boost';Consequence='Background web apps stop with Edge; opening the browser may take longer.'},
+        [pscustomobject]@{Id='Copilot';Title='Uninstall the standalone Copilot app for this account';Consequence='Local app data may be lost. Settings backup cannot reinstall app files. Restore will request a manual Microsoft Store reinstall.'},
+        [pscustomobject]@{Id='Recall';Title='Remove the Recall optional component';Consequence='Saved snapshots are deleted and cannot be restored by this backup. Restart required; supported Windows builds only.'},
+        [pscustomobject]@{Id='Office';Title='Disable Office diagnostics and connected experiences';Consequence='Cloud analysis, translation, online content and some add-ins become unavailable. Required service data may remain.'},
+        [pscustomobject]@{Id='Developer';Title='Disable VS Code and .NET SDK telemetry';Consequence='Restart VS Code and sign out/in for new environment settings. Some extensions have independent telemetry.'}
+    )
+}
+
+function Get-STAdvancedCatalog {
+    param([string]$Feature)
+    switch($Feature){
+        'Search' {
+            $path='HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
+            New-STRegistryOperation $path 'AllowCloudSearch' 0
+            New-STRegistryOperation $path 'DisableWebSearch' 1
+            New-STRegistryOperation $path 'ConnectedSearchUseWeb' 0
+            New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' 1
+        }
+        'SearchSuggestions' {
+            foreach($path in @('HKLM\SOFTWARE\Policies\Google\Chrome','HKLM\SOFTWARE\Policies\Microsoft\Edge','HKLM\SOFTWARE\Policies\BraveSoftware\Brave','HKLM\SOFTWARE\Policies\Mozilla\Firefox')){
+                New-STRegistryOperation $path 'SearchSuggestEnabled' 0
+            }
+            foreach($name in @('WebSuggestions','SponsoredSuggestions','OnlineEnabled','ImproveSuggest')){
+                New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Mozilla\Firefox\FirefoxSuggest' $name 0
+            }
+            New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Mozilla\Firefox\FirefoxSuggest' 'Locked' 1
+        }
+        'EdgeBackground' {
+            New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'BackgroundModeEnabled' 0
+            New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'StartupBoostEnabled' 0
+        }
+        'Copilot' {[pscustomobject]@{Id='appx.Microsoft.Copilot';Kind='CopilotApp';Path='';Name='Microsoft.Copilot';Value=$null;Remove=$true}}
+        'Recall' {New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'AllowRecallEnablement' 0}
+        'Office' {
+            New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\office\common\clienttelemetry' 'SendTelemetry' 3
+            foreach($name in @('UserContentDisabled','DownloadContentDisabled','ControllerConnectedServicesEnabled','DisconnectedState')){
+                New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\office\16.0\common\privacy' $name 2
+            }
+        }
+        'Developer' {
+            New-STRegistryOperation 'HKLM\Software\Policies\Microsoft\VSCode' 'TelemetryLevel' 'off' -Type String
+            New-STRegistryOperation 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' 'DOTNET_CLI_TELEMETRY_OPTOUT' '1' -Type String
+            New-STRegistryOperation 'HKCU\Environment' 'DOTNET_CLI_TELEMETRY_OPTOUT' '1' -Type String
+        }
+    }
+}
+
+function Get-STCatalog {
+    param([switch]$DisableMDM,[string]$AdvancedOptions='',[switch]$IncludeAdvanced)
+    $features=@(Get-STAdvancedFeatures)
+    $selected=@($AdvancedOptions.Split(',') | ForEach-Object {$_.Trim()} | Where-Object {$_} | Select-Object -Unique)
+    foreach($name in $selected){if($name -notin $features.Id){throw "Unknown advanced option: $name"}}
+    foreach($op in @(Get-STBaseCatalog -DisableMDM:$DisableMDM)){
+        $op | Add-Member -NotePropertyName Group -NotePropertyValue 'Normal' -Force
+        $op | Add-Member -NotePropertyName Feature -NotePropertyValue 'Normal' -Force
+        $op
+    }
+    foreach($feature in $features){
+        if($IncludeAdvanced -or $feature.Id -in $selected){
+            foreach($op in @(Get-STAdvancedCatalog $feature.Id)){
+                $op | Add-Member -NotePropertyName Group -NotePropertyValue 'Advanced'
+                $op | Add-Member -NotePropertyName Feature -NotePropertyValue $feature.Id
+                $op
+            }
+        }
+    }
+}
+
+function Invoke-STAppxQuery {
+    param([switch]$RemoveCopilot)
+    $command=if($RemoveCopilot){
+        '$ErrorActionPreference="Stop"; Get-AppxPackage -Name Microsoft.Copilot | ForEach-Object {Remove-AppxPackage -Package $_.PackageFullName -ErrorAction Stop}'
+    }else{
+        '$ErrorActionPreference="Stop"; @(Get-AppxPackage -Name Microsoft.Copilot | Select-Object Name,Version) | ConvertTo-Json -Compress'
+    }
+    $exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $output=& $exe -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1
+    if($LASTEXITCODE -ne 0){throw "Copilot package query/removal failed: $output"}
+    if(-not $RemoveCopilot -and $output){$output -join "`n" | ConvertFrom-Json}
+}
+
+function Get-STApplicationVersion {
+    param([string[]]$Paths)
+    foreach($path in $Paths){
+        if($path -and [IO.File]::Exists($path)){
+            $version=[Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductVersion
+            if($version -match '(\d+\.\d+(?:\.\d+){0,2})'){return $Matches[1]}
+            return ''
+        }
+    }
+    return $null
+}
+
+function Get-STHostContext {
+    $windows='HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $edition=Read-STRegistry $windows 'EditionID'
+    $build=Read-STRegistry $windows 'CurrentBuildNumber'
+    $ubr=Read-STRegistry $windows 'UBR'
+    $pf=[Environment]::GetFolderPath('ProgramFiles')
+    $pf86=[Environment]::GetFolderPath('ProgramFilesX86')
+    $local=[Environment]::GetFolderPath('LocalApplicationData')
+    $apps=@{}
+    foreach($app in @(
+        @('Chrome','Google\Chrome\Application\chrome.exe'),
+        @('Edge','Microsoft\Edge\Application\msedge.exe'),
+        @('Brave','BraveSoftware\Brave-Browser\Application\brave.exe'),
+        @('Firefox','Mozilla Firefox\firefox.exe'),
+        @('VSCode','Microsoft VS Code\Code.exe')
+    )){
+        $paths=@((Join-Path $pf $app[1]),(Join-Path $pf86 $app[1]),(Join-Path $local $app[1]),(Join-Path $local ('Programs\'+$app[1])))
+        $exe=[IO.Path]::GetFileName($app[1])
+        foreach($hive in @('HKCU','HKLM')){
+            $registered=Read-STRegistry "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$exe" ''
+            if($registered.Exists){$paths+=([string]$registered.Value).Trim('"')}
+        }
+        $apps[$app[0]]=Get-STApplicationVersion $paths
+    }
+    $office=Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' 'VersionToReport'
+    $officeRoot=Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Office\16.0\Common\InstallRoot' 'Path'
+    $office32=Read-STRegistry 'HKLM\SOFTWARE\Wow6432Node\Microsoft\Office\16.0\Common\InstallRoot' 'Path'
+    $apps.Office=if($office.Exists){[string]$office.Value}elseif($officeRoot.Exists -or $office32.Exists){'16.0'}else{$null}
+    $exceptions=Read-STRegistry 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsGetDiagnosticInfo_ForceAllowTheseApps'
+    $userControl=Read-STRegistry 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsGetDiagnosticInfo_UserInControlOfTheseApps'
+    [pscustomobject]@{Edition=[string]$edition.Value;Build=[int]$build.Value;UBR=$(if($ubr.Exists){[int]$ubr.Value}else{0});Apps=$apps;DiagnosticExceptions=($exceptions.Exists -or $userControl.Exists)}
+}
+
+function Get-STSupport {
+    param($Operation,$Context)
+    $state='Unknown';$note='Support has not been validated for this policy/version.'
+    if($null -eq $Context){return [pscustomobject]@{State=$state;Note=$note}}
+    $name=$Operation.Name;$path=$Operation.Path
+    if($Operation.Kind -in @('Service','Task','CopilotApp')){
+        return [pscustomobject]@{State='Supported';Note='Availability is checked on this machine.'}
+    }
+    if($path -like '*\Session Manager\Environment' -or $path -eq 'HKCU\Environment'){
+        return [pscustomobject]@{State='Supported';Note='Environment opt-out; applies to new processes after sign-out/sign-in.'}
+    }
+    $product=switch -Wildcard ($path){
+        '*\Google\Chrome*' {'Chrome';break}
+        '*\Microsoft\Edge*' {'Edge';break}
+        '*\BraveSoftware\Brave*' {'Brave';break}
+        '*\Mozilla\Firefox*' {'Firefox';break}
+        '*\Microsoft\VSCode*' {'VSCode';break}
+        '*\Microsoft\office\*' {'Office';break}
+        default {''}
+    }
+    if($product){
+        if(-not $Context.Apps.ContainsKey($product)){$state='Unknown';$note="$product installation/version was not detected reliably."}
+        elseif($null -eq $Context.Apps[$product]){$state='NotInstalled';$note="$product was not found in standard or registered installation paths."}
+        else{
+            $version=[string]$Context.Apps[$product]
+            $minimum=switch($name){
+                'DisableDefaultBrowserAgent' {'75.0'}
+                'UrlKeyedAnonymizedDataCollectionEnabled' {'69.0'}
+                'SpellCheckServiceEnabled' {'22.0'}
+                'MicrosoftEditorProofingEnabled' {'105.0'}
+                'BackgroundModeEnabled' {'77.0'}
+                'StartupBoostEnabled' {'88.0'}
+                'TelemetryLevel' {'1.99'}
+                'SearchSuggestEnabled' {if($product -eq 'Edge'){'77.0'}elseif($product -eq 'Firefox'){'68.0'}else{''}}
+                default {if($path -like '*\AIControls\*'){'149.0.2'}elseif($path -like '*\FirefoxSuggest'){'118.0'}else{''}}
+            }
+            if($path -like '*\FirefoxSuggest' -and $name -eq 'OnlineEnabled'){$minimum='146.0'}
+            if($minimum -and $version){
+                if([version]$version -lt [version]$minimum){$state='Unsupported';$note="$product $version is older than $minimum."}
+                else{$state='Supported';$note="$product $version meets the documented minimum; local value only."}
+            }elseif($product -eq 'Office'){$state='Unknown';$note='Office 16 detected; product/license and Cloud Policy precedence must be checked in Office.'}
+            else{$state='Unknown';$note="$product $version detected; confirm acceptance in its policy page."}
+            if($product -eq 'Edge' -and $name -in @('SearchSuggestEnabled','MicrosoftEditorProofingEnabled')){
+                $note+=' Not applied to profiles signed in with a personal Microsoft account.'
+                if($state -eq 'Supported'){$state='Conditional'}
+            }
+            if($product -eq 'Firefox' -and $path -like '*\FirefoxSuggest' -and $version){
+                if($name -ne 'OnlineEnabled' -and ([version]$version).Major -eq 115 -and [version]$version -ge [version]'115.3'){
+                    $state='Unknown';$note='FirefoxSuggest supports ESR 115.3+ or release 118+. Confirm the channel, region and policy page.'
+                }elseif($name -eq 'ImproveSuggest' -and [version]$version -ge [version]'146.0'){
+                    $state='Unsupported';$note='Legacy ImproveSuggest was replaced by OnlineEnabled in Firefox 146.'
+                }elseif($state -eq 'Supported'){$state='Conditional';$note+=' Firefox Suggest also depends on region/locale.'}
+            }
+        }
+        return [pscustomobject]@{State=$state;Note=$note}
+    }
+    $minimumBuild=10240;$requiredEdition='';$known=$true
+    switch($name){
+        'AllowTelemetry' {$requiredEdition='Enterprise'}
+        'AllowLinguisticDataCollection' {$minimumBuild=14393;$requiredEdition='Pro'}
+        'AllowCrossDeviceClipboard' {$minimumBuild=17763;$requiredEdition='Pro'}
+        'LetAppsGetDiagnosticInfo' {$minimumBuild=15063;$requiredEdition='Pro'}
+        'AllowCloudSearch' {$minimumBuild=16299;$requiredEdition='Pro'}
+        'DisableWebSearch' {$requiredEdition='Enterprise'}
+        'ConnectedSearchUseWeb' {$minimumBuild=17134;$requiredEdition='Enterprise'}
+        'AllowRecallEnablement' {$minimumBuild=26100;$requiredEdition='Pro'}
+        'DontReportInfectionInformation' {}
+        'DisableSearchBoxSuggestions' {$minimumBuild=19041;$requiredEdition='Pro'}
+        default {$known=$false}
+    }
+    if($known){
+        $enterprise=$Context.Edition -match '^(Enterprise|Education|Server|IoTEnterprise)'
+        $pro=$enterprise -or $Context.Edition -match '^Professional'
+        if($Context.Build -lt $minimumBuild -or ($name -eq 'AllowRecallEnablement' -and $Context.Build -eq 26100 -and $Context.UBR -lt 3915)){
+            $state='Unsupported';$note='Windows build is older than the documented minimum.'
+        }elseif(($requiredEdition -eq 'Enterprise' -and -not $enterprise) -or ($requiredEdition -eq 'Pro' -and -not $pro)){
+            $state='Unsupported';$note="Not documented for Windows $($Context.Edition). Registry value does not prove enforcement."
+        }else{$state='Supported';$note='Windows edition/build meets the documented requirements; local value only.'}
+        if($name -eq 'DisableSearchBoxSuggestions' -and $state -eq 'Supported'){$note='Disables File Explorer query history. Does not prove Bing web search is blocked.'}
+        if($name -eq 'LetAppsGetDiagnosticInfo' -and $state -eq 'Supported' -and $null -ne $Context.PSObject.Properties['DiagnosticExceptions'] -and $Context.DiagnosticExceptions){
+            $state='Conditional';$note='Per-app diagnostic-access exceptions exist and are preserved. Default deny does not override them.'
+        }
+    }
+    [pscustomobject]@{State=$state;Note=$note}
+}
+
+function Show-STStatus {
+    param([object[]]$Results,$Context)
+    if($Context){Write-Host "Windows $($Context.Edition) | build $($Context.Build).$($Context.UBR)"}
+    Write-Host 'Registry matches are local values, not proof of zero traffic or effective browser policy.' -ForegroundColor DarkGray
+    foreach($group in @('Normal','Advanced')){
+        Write-Host "`n[$($group.ToUpperInvariant())]" -ForegroundColor White
+        $rows=@($Results | Where-Object Group -eq $group)
+        if($rows.Count){
+            $rows | Format-Table Feature,Setting,Status,Support,Drift -Wrap | Out-Host
+            foreach($row in @($rows | Where-Object {$_.Status -in @('Error','Conflict','ManualRestore','Unsupported') -or $_.Support -eq 'Conditional'})){
+                Write-Host "  $($row.Id): $($row.Detail)" -ForegroundColor DarkGray
+            }
+        }
+        else{Write-Host 'No entries.'}
+    }
+    Write-Host 'Browser acceptance: chrome://policy | edge://policy | brave://policy | about:policies'
+    Write-Host 'Advanced entries are optional; Needed does not mean the Normal profile failed.'
 }
 
 function Open-STRegistryRoot {
@@ -202,6 +454,7 @@ function Read-STState {
     param($Operation)
     switch ($Operation.Kind) {
         'Registry' { Read-STRegistry $Operation.Path $Operation.Name }
+        'CopilotApp' {[pscustomobject]@{Exists=$true;Installed=(@(Invoke-STAppxQuery).Count -gt 0)}}
         'Task' {
             $task = Get-STTask $Operation.Path
             if ($null -eq $task) { return [pscustomobject]@{ Exists=$false } }
@@ -228,6 +481,10 @@ function Write-STState {
     param($Operation, $State)
     switch ($Operation.Kind) {
         'Registry' { Write-STRegistry $Operation.Path $Operation.Name $State }
+        'CopilotApp' {
+            if($State.Installed){throw 'Reinstall Microsoft Copilot from Microsoft Store. This settings backup contains no app files.'}
+            Invoke-STAppxQuery -RemoveCopilot
+        }
         'Task' {
             $task = Get-STTask $Operation.Path
             if ($null -eq $task) { throw 'Task disappeared before the change.' }
@@ -266,6 +523,7 @@ function Get-STDesiredState {
             [pscustomobject]@{ Exists=$true; Type=$type; Value=$Operation.Value }
         }
         'Task' { [pscustomobject]@{ Exists=$true; Enabled=$false } }
+        'CopilotApp' {[pscustomobject]@{Exists=$true;Installed=$false}}
         'Service' {
             [pscustomobject]@{ Exists=$true; Start=4; Running=$false; DelayedExists=$Current.DelayedExists; Delayed=$Current.Delayed }
         }
@@ -279,6 +537,7 @@ function Test-STStateEqual {
     switch ($Operation.Kind) {
         'Registry' { return $Left.Type -eq $Right.Type -and (ConvertTo-Json -InputObject $Left.Value -Compress) -ceq (ConvertTo-Json -InputObject $Right.Value -Compress) }
         'Task' { return [bool]$Left.Enabled -eq [bool]$Right.Enabled }
+        'CopilotApp' {return $Left.Installed -eq $Right.Installed}
         'Service' {
             return $Left.Start -eq $Right.Start -and $Left.Running -eq $Right.Running -and $Left.DelayedExists -eq $Right.DelayedExists -and (-not $Left.DelayedExists -or $Left.Delayed -eq $Right.Delayed)
         }
@@ -314,6 +573,7 @@ function Test-STSavedState {
             if ($State.Start -notin @(2,3,4) -or $State.Running -isnot [bool] -or $State.DelayedExists -isnot [bool] -or $State.Delayed -notin @(0,1)) { throw 'Invalid saved service configuration.' }
         }
         'Task' { if ($State.Enabled -isnot [bool]) { throw 'Invalid saved task configuration.' } }
+        'CopilotApp' {if($State.Installed -isnot [bool]){throw 'Invalid saved Copilot state.'}}
         'Registry' {
             if ($State.Type -notin @('DWord','QWord','String','ExpandString','MultiString','Binary','None')) { throw 'Invalid saved registry type.' }
             if ($null -eq $State.PSObject.Properties['Value']) { throw 'Missing saved registry value.' }
@@ -330,7 +590,7 @@ function Read-STBackup {
     $backup = [IO.File]::ReadAllText([IO.Path]::GetFullPath($Path)) | ConvertFrom-Json
     if ($backup.Schema -ne 1 -or $backup.UserSid -cne $UserSid -or $backup.MachineId -cne $MachineId) { throw 'Backup belongs to another account, machine, or schema.' }
     $allowed = @{}
-    foreach ($op in @(Get-STCatalog -DisableMDM)) { $allowed[$op.Id] = $op }
+    foreach ($op in @(Get-STCatalog -DisableMDM -IncludeAdvanced)) { $allowed[$op.Id] = $op }
     $seen = @{}
     foreach ($entry in @($backup.Entries)) {
         if (-not $allowed.ContainsKey($entry.Id) -or $seen.ContainsKey($entry.Id)) { throw 'Unknown or duplicate backup operation.' }
@@ -343,11 +603,18 @@ function Read-STBackup {
 
 function Invoke-STOperations {
     param([object[]]$Operations, [ValidateSet('Apply','Audit','Restore')][string]$Mode,
-        [string]$StatePath, [string]$UserSid, [string]$MachineId, [switch]$Preview, [switch]$ShowProgress)
-    $backup = if ($Mode -ne 'Audit') { Read-STBackup $StatePath $UserSid $MachineId } else { $null }
+        [string]$StatePath, [string]$UserSid, [string]$MachineId, [switch]$Preview, [switch]$ShowProgress,$Context=$null)
+    $baselineUnreadable=$false
+    if($Mode -eq 'Audit'){
+        $backup=$null
+        if($null -ne $Context){
+            try{$backup=Read-STBackup $StatePath $UserSid $MachineId}
+            catch{$baselineUnreadable=$true;Write-Warning "Baseline unavailable; live status is still checked: $($_.Exception.Message)"}
+        }
+    }else{$backup=Read-STBackup $StatePath $UserSid $MachineId}
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.3.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.4.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -357,10 +624,24 @@ function Invoke-STOperations {
         $step++
         $status = 'Error'
         $detail = ''
+        $drift=if($baselineUnreadable){'BaselineUnavailable'}else{'NoBaseline'}
+        $support=Get-STSupport $op $Context
+        $group=if($null -ne $op.PSObject.Properties['Group']){$op.Group}else{'Normal'}
+        $feature=if($null -ne $op.PSObject.Properties['Feature']){$op.Feature}else{'Normal'}
+        $verification=if($op.Kind -eq 'Registry'){'LocalValueOnly'}else{'LiveState'}
         try {
             if ($Mode -eq 'Restore' -and -not $entries.ContainsKey($op.Id)) { continue }
             $current = Read-STState $op
-            if ($op.Kind -ne 'Registry' -and -not $current.Exists) { $status='Absent' }
+            if($entries.ContainsKey($op.Id)){
+                $prior=$entries[$op.Id]
+                if($null -ne $prior.After){
+                    $drift=if(Test-STStateEqual $op $current $prior.After){'MatchesLastApply'}elseif(Test-STStateEqual $op $current $prior.Before){'AtOriginalState'}else{'ChangedSinceApply'}
+                }else{$drift=if(Test-STStateEqual $op $current $prior.Before){'MatchesSnapshot'}else{'ChangedSinceSnapshot'}}
+            }
+            if($Mode -ne 'Restore' -and $null -ne $Context -and $support.State -in @('Unsupported','NotInstalled')){
+                $status=$support.State
+            }
+            elseif ($op.Kind -ne 'Registry' -and -not $current.Exists) { $status='Absent' }
             else {
                 $desired = Get-STDesiredState $op $current
                 if ($Mode -eq 'Restore') {
@@ -384,6 +665,9 @@ function Invoke-STOperations {
                     if (Test-STStateEqual $op $current $desired) { $status='AlreadySet' }
                     elseif ($Mode -eq 'Audit') { $status='Needed' }
                     elseif ($Preview) { $status='Preview' }
+                    elseif ($Mode -eq 'Restore' -and $op.Kind -eq 'CopilotApp' -and $desired.Installed) {
+                        $status='ManualRestore';$detail='Reinstall Microsoft Copilot from Microsoft Store. App files are not in this settings backup.'
+                    }
                     else {
                         if ($Mode -eq 'Apply') {
                             if (-not $entries.ContainsKey($op.Id)) {
@@ -411,7 +695,9 @@ function Invoke-STOperations {
                 }
             }
         } catch { $status='Error'; $detail=$_.Exception.Message }
-        [pscustomobject]@{ Id=$op.Id; Status=$status; Detail=$detail }
+        if($support.Note){$detail=($detail+' '+$support.Note).Trim()}
+        $setting=if($op.Kind -eq 'Registry'){($op.Path.Split('\')[-1])+'/'+$op.Name}else{$op.Name}
+        [pscustomobject]@{ Id=$op.Id; Setting=$setting; Group=$group; Feature=$feature; Status=$status; Support=$support.State; Verification=$verification; Drift=$drift; Detail=$detail }
     }
     if($ShowProgress){Write-Progress -Id 1 -Activity "STOPtelemetry / $Mode" -Completed}
 }
@@ -425,7 +711,7 @@ function New-STSnapshot {
         Test-STSavedState $op $current
         [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
     })
-    $snapshot=[pscustomobject]@{Schema=1;Version='1.3.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.4.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
     Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
     return [IO.Path]::GetFullPath($StatePath)
 }
@@ -625,7 +911,11 @@ function Start-STMenu {
         try{
             $action=@{DisableMDM=$DisableMDM;StatePath=$StatePath;NoAnimation=$NoAnimation}
             switch($choice){
-                '1' {$action.Mode='Apply'}
+                '1' {
+                    $selection=Select-STRunOptions
+                    if($null -eq $selection){continue menuLoop}
+                    $action.Mode='Apply';$action.AdvancedOptions=$selection.AdvancedOptions
+                }
                 '2' {$action.Mode='Audit'}
                 '3' {$action.Mode='Backup';$action.StatePath=New-STSnapshotPath $StatePath}
                 '4' {
@@ -641,9 +931,45 @@ function Start-STMenu {
     }
 }
 
+function Read-STChoiceKey {
+    [Console]::ReadKey($true).Key.ToString()
+}
+
+function Confirm-STAdvancedFeature {
+    param($Feature)
+    Write-Host "`n[ADVANCED] $($Feature.Title)" -ForegroundColor White
+    Write-Host $Feature.Consequence -ForegroundColor DarkGray
+    Write-Host 'Enter = Yes | Backspace = No | Esc = Cancel run'
+    while($true){
+        switch(Read-STChoiceKey){
+            'Enter' {Write-Host '  Yes';return $true}
+            'Backspace' {Write-Host '  No';return $false}
+            'Escape' {Write-Host '  Canceled';return $null}
+        }
+    }
+}
+
+function Select-STRunOptions {
+    Write-Host "`n[1] Normal  [2] [ADVANCED]  [0] Cancel"
+    while($true){
+        $mode=Read-STMenuInput 'Mode'
+        if($mode -eq '0'){return $null}
+        if($mode -in @('','1')){return [pscustomobject]@{AdvancedOptions=''}}
+        if($mode -eq '2'){break}
+    }
+    $selected=@()
+    foreach($feature in @(Get-STAdvancedFeatures)){
+        $answer=Confirm-STAdvancedFeature $feature
+        if($null -eq $answer){return $null}
+        if($answer){$selected+=$feature.Id}
+    }
+    [pscustomobject]@{AdvancedOptions=($selected -join ',')}
+}
+
 function Invoke-STOPtelemetry {
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
-    param([string]$Mode, [switch]$DisableMDM, [string]$StatePath,[switch]$NoAnimation)
+    param([string]$Mode, [switch]$DisableMDM, [string]$StatePath,[switch]$NoAnimation,[string]$AdvancedOptions='')
+    $ops = @(Get-STCatalog -DisableMDM:($DisableMDM -or $Mode -eq 'Restore') -AdvancedOptions $AdvancedOptions -IncludeAdvanced:($Mode -in @('Audit','Backup','Restore')))
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or [Environment]::OSVersion.Version.Build -lt 10240) { throw 'Windows 10/11 is required.' }
     if (-not [Environment]::Is64BitProcess) { throw 'Run a 64-bit PowerShell process.' }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -658,6 +984,7 @@ function Invoke-STOPtelemetry {
     if ($Mode -eq 'Apply') {
         Write-Warning 'Disables MDM push, troubleshooting, smart cards, location/maps, legacy touch input and Xbox Live.'
         Write-Warning 'Recall history may be deleted. Backup contains settings only.'
+        if('Copilot' -in $AdvancedOptions.Split(',')){Write-Warning 'Copilot removal is for this account. Restore requires manual Microsoft Store reinstall.'}
     }
     if ($DisableMDM) { Write-Warning 'Also disables MDM enrollment.' }
     if (-not $preview -and $Mode -ne 'Audit' -and -not $PSCmdlet.ShouldProcess('Expanded Windows service and AI policy catalog', $Mode)) { return 0 }
@@ -669,16 +996,16 @@ function Invoke-STOPtelemetry {
             try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked=$true }
             if (-not $locked) { throw 'Another STOPtelemetry process is changing settings.' }
         }
-        $ops = @(Get-STCatalog -DisableMDM:($DisableMDM -or $Mode -eq 'Restore'))
+        $context=Get-STHostContext
         if($Mode -eq 'Backup'){
             if($preview){Write-Host "Preview: create backup $StatePath";return 0}
             $saved=New-STSnapshot -Operations $ops -StatePath $StatePath -UserSid $sid -MachineId $machineId
             Write-Host "Backup saved: $saved"
             return 0
         }
-        $result = @(Invoke-STOperations -Operations $ops -Mode $Mode -StatePath $StatePath -UserSid $sid -MachineId $machineId -Preview:$preview -ShowProgress:(Test-STCanAnimate -NoAnimation:$NoAnimation))
-        $result | Format-Table -AutoSize -Wrap | Out-Host
-        $failed = @($result | Where-Object { $_.Status -in @('Error','Conflict') }).Count
+        $result = @(Invoke-STOperations -Operations $ops -Mode $Mode -StatePath $StatePath -UserSid $sid -MachineId $machineId -Preview:$preview -ShowProgress:(Test-STCanAnimate -NoAnimation:$NoAnimation) -Context $context)
+        Show-STStatus -Results $result -Context $context
+        $failed = @($result | Where-Object { $_.Status -in @('Error','Conflict','ManualRestore') }).Count
         if ($Mode -ne 'Audit' -and -not $preview) {
             $dir = Split-Path -Parent ([IO.Path]::GetFullPath($StatePath))
             [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -686,7 +1013,7 @@ function Invoke-STOPtelemetry {
             [IO.File]::WriteAllText($log, (ConvertTo-Json -InputObject $result -Depth 5), (New-Object Text.UTF8Encoding($false)))
             Write-Host "Backup: $StatePath"
             Write-Host "Results: $log"
-            if ($Mode -eq 'Apply') { Write-Host 'Restart Windows when convenient; no restart is performed automatically.' }
+            if ($Mode -eq 'Apply') { Write-Host 'Restart apps and sign out/in for environment opt-outs. Restart Windows for component changes; no restart is performed automatically.' }
         }
         if ($failed -gt 0) { return 1 }
         return 0
@@ -700,7 +1027,7 @@ function Invoke-STOPtelemetry {
 if ($MyInvocation.InvocationName -ne '.') {
     if($Mode -eq 'Menu' -and $WhatIfPreference){$Mode='Apply'}
     if($Mode -eq 'Backup' -and -not $PSBoundParameters.ContainsKey('StatePath')){$StatePath=New-STSnapshotPath $StatePath}
-    $runOptions = @{ Mode=$Mode; DisableMDM=$DisableMDM; StatePath=$StatePath; WhatIf=[bool]$WhatIfPreference;NoAnimation=$NoAnimation }
+    $runOptions = @{ Mode=$Mode; DisableMDM=$DisableMDM; StatePath=$StatePath; WhatIf=[bool]$WhatIfPreference;NoAnimation=$NoAnimation;AdvancedOptions=$AdvancedOptions }
     if ($PSBoundParameters.ContainsKey('Confirm')) { $runOptions.Confirm = $PSBoundParameters['Confirm'] }
     try {
         if($Mode -eq 'Menu'){exit (Start-STMenu -StatePath $StatePath -DisableMDM:$DisableMDM -NoAnimation:$NoAnimation)}

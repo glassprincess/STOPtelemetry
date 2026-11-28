@@ -69,7 +69,7 @@ try {
     Assert ($menuText -notmatch 'Preview changes|[0-9]+\.[0-9]+\.[0-9]+') 'Menu must not contain preview or a version label.'
 
     $script:menuInputs=New-Object Collections.Queue
-    foreach($key in @('invalid','5','1','2','3','4','0')){$script:menuInputs.Enqueue($key)}
+    foreach($key in @('invalid','5','1','1','2','3','4','0')){$script:menuInputs.Enqueue($key)}
     $script:menuCalls=New-Object Collections.ArrayList
     function Test-STInteractive {return $true}
     function Show-STIntro {param([switch]$NoAnimation)}
@@ -79,8 +79,8 @@ try {
     function Select-STRestorePath {param($StatePath) return $snapshotPath}
     function Invoke-STOPtelemetry {
         [CmdletBinding(SupportsShouldProcess=$true)]
-        param($Mode,[switch]$DisableMDM,$StatePath,[switch]$NoAnimation)
-        [void]$script:menuCalls.Add([pscustomobject]@{Mode=$Mode;Preview=[bool]$WhatIfPreference;StatePath=$StatePath})
+        param($Mode,[switch]$DisableMDM,$StatePath,[switch]$NoAnimation,$AdvancedOptions)
+        [void]$script:menuCalls.Add([pscustomobject]@{Mode=$Mode;Preview=[bool]$WhatIfPreference;StatePath=$StatePath;AdvancedOptions=$AdvancedOptions})
         return 0
     }
     $code=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
@@ -94,6 +94,17 @@ try {
     $prior=$script:menuCalls.Count
     $null=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
     Assert ($script:menuCalls.Count -eq $prior) 'Canceling backup selection must not restore anything.'
+    $script:choiceKeys=New-Object Collections.Queue
+    foreach($key in @('Enter','Backspace','Backspace','Backspace','Backspace','Enter','Backspace')){$script:choiceKeys.Enqueue($key)}
+    function Read-STChoiceKey {return $script:choiceKeys.Dequeue()}
+    foreach($key in @('1','2','0')){$script:menuInputs.Enqueue($key)}
+    $null=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
+    Assert ($script:menuCalls[-1].AdvancedOptions -eq 'Search,Office') 'Advanced Apply must receive exactly the approved selections.'
+    $prior=$script:menuCalls.Count
+    $script:choiceKeys.Enqueue('Enter');$script:choiceKeys.Enqueue('Escape')
+    foreach($key in @('1','2','0')){$script:menuInputs.Enqueue($key)}
+    $null=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
+    Assert ($script:menuCalls.Count -eq $prior) 'Cancel after an accepted feature must not apply any pending changes.'
     Write-Host 'PASS: manual backup, overwrite protection, menu dispatch, cancel, eye frames and motion guards.'
 } finally {
     if([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($sandbox)) -ne $base){throw 'Unsafe test cleanup path'}

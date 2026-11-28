@@ -4,6 +4,7 @@ param(
     [ValidateSet('Menu','Apply','Audit','Backup','Restore')][string]$Mode = 'Menu',
     [switch]$DisableMDM,
     [switch]$NoAnimation,
+    [string]$AdvancedOptions='',
     [string]$StatePath
 )
 Set-StrictMode -Version Latest
@@ -34,6 +35,7 @@ function Start-STPayload {
     if ($Options.DisableMDM) { $runArgs += '-DisableMDM' }
     if ($Options.Preview) { $runArgs += '-WhatIf' }
     if ($Options.ContainsKey('NoAnimation') -and $Options.NoAnimation) { $runArgs += '-NoAnimation' }
+    if ($Options.ContainsKey('AdvancedOptions') -and $Options.AdvancedOptions) { $runArgs += @('-AdvancedOptions',$Options.AdvancedOptions) }
     if ($Options.StatePath) { $runArgs += @('-StatePath', $Options.StatePath) }
     if ($Options.Mode -eq 'Menu' -and -not $Options.Preview) {
         # Keep the child's terminal handles attached for animation and keyboard input.
@@ -68,6 +70,6 @@ function Invoke-STLoader {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference;NoAnimation=[bool]$NoAnimation }
+    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference;NoAnimation=[bool]$NoAnimation;AdvancedOptions=$AdvancedOptions }
     if ($LASTEXITCODE -ne 0) { throw "STOPtelemetry returned exit code $LASTEXITCODE." }
 }

@@ -4,13 +4,14 @@ param(
     [ValidateSet('Menu','Apply','Audit','Backup','Restore')][string]$Mode = 'Menu',
     [switch]$DisableMDM,
     [switch]$NoAnimation,
+    [string]$AdvancedOptions='',
     [string]$StatePath
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:STRepository = 'glassprincess/STOPtelemetry'
-$script:STVersion = 'v1.3.0'
-$script:STExpectedHash = '0E08B19683F2AA8C4CA43AF5D7F54FB2B0A12F990975DD099B28A0B037A3D72D'
+$script:STVersion = 'v1.4.0'
+$script:STExpectedHash = '20F11381D5D0B244E3C4790CD622735146E38D6165405A843066D9F0BE6A28A5'
 
 function Test-STPayloadHash {
     param([string]$Path, [string]$ExpectedHash)
@@ -34,6 +35,7 @@ function Start-STPayload {
     if ($Options.DisableMDM) { $runArgs += '-DisableMDM' }
     if ($Options.Preview) { $runArgs += '-WhatIf' }
     if ($Options.ContainsKey('NoAnimation') -and $Options.NoAnimation) { $runArgs += '-NoAnimation' }
+    if ($Options.ContainsKey('AdvancedOptions') -and $Options.AdvancedOptions) { $runArgs += @('-AdvancedOptions',$Options.AdvancedOptions) }
     if ($Options.StatePath) { $runArgs += @('-StatePath', $Options.StatePath) }
     if ($Options.Mode -eq 'Menu' -and -not $Options.Preview) {
         # Keep the child's terminal handles attached for animation and keyboard input.
@@ -68,6 +70,6 @@ function Invoke-STLoader {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference;NoAnimation=[bool]$NoAnimation }
+    $global:LASTEXITCODE = Invoke-STLoader -Options @{ Mode=$Mode; DisableMDM=[bool]$DisableMDM; StatePath=$StatePath; Preview=[bool]$WhatIfPreference;NoAnimation=[bool]$NoAnimation;AdvancedOptions=$AdvancedOptions }
     if ($LASTEXITCODE -ne 0) { throw "STOPtelemetry returned exit code $LASTEXITCODE." }
 }
