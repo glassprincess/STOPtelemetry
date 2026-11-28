@@ -13,6 +13,7 @@ param(
     [switch]$DisableMDM,
     [switch]$NoAnimation,
     [string]$AdvancedOptions = '',
+    [Parameter(DontShow=$true)][switch]$Elevated,
     [string]$StatePath = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'STOPtelemetry\state.json')
 )
 
@@ -614,7 +615,7 @@ function Invoke-STOperations {
     }else{$backup=Read-STBackup $StatePath $UserSid $MachineId}
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.4.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.4.1'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -711,7 +712,7 @@ function New-STSnapshot {
         Test-STSavedState $op $current
         [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
     })
-    $snapshot=[pscustomobject]@{Schema=1;Version='1.4.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.4.1';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
     Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
     return [IO.Path]::GetFullPath($StatePath)
 }
@@ -724,6 +725,80 @@ function New-STSnapshotPath {
 
 function Test-STInteractive {
     return -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and [Environment]::GetEnvironmentVariable('TERM') -ne 'dumb'
+}
+
+function Test-STAdministrator {
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    try{return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)}
+    finally{$identity.Dispose()}
+}
+
+function Test-STNeedsElevation {
+    param([string]$Mode,[switch]$Preview)
+    if($Mode -eq 'Audit' -or $Preview){return $false}
+    return -not (Test-STAdministrator)
+}
+
+function New-STElevationCommand {
+    param([string]$Path,[hashtable]$Options)
+    $forward=@{}
+    foreach($key in $Options.Keys){
+        $forward[$key]=if($Options[$key] -is [Management.Automation.SwitchParameter]){[bool]$Options[$key]}else{$Options[$key]}
+    }
+    $payload=@{Path=[IO.Path]::GetFullPath($Path);Options=$forward} | ConvertTo-Json -Depth 5 -Compress
+    $data=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
+    $command=@'
+$ErrorActionPreference='Stop'
+try {
+    $savedProgress=$ProgressPreference
+    $ProgressPreference='SilentlyContinue'
+    $payload=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__PAYLOAD__')) | ConvertFrom-Json
+    $ProgressPreference=$savedProgress
+    $options=@{}
+    foreach($property in $payload.Options.PSObject.Properties){$options[$property.Name]=$property.Value}
+    & $payload.Path @options
+    exit $LASTEXITCODE
+} catch { Write-Error $_ -ErrorAction Continue; exit 1 }
+'@
+    [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command.Replace('__PAYLOAD__',$data)))
+}
+
+function Start-STElevated {
+    [CmdletBinding()]
+    param([string]$Path,[hashtable]$Options)
+    if(-not [IO.File]::Exists([IO.Path]::GetFullPath($Path))){throw 'Cannot elevate: script file is missing.'}
+    $exe=if($PSVersionTable.PSEdition -eq 'Desktop'){Join-Path $PSHOME 'powershell.exe'}else{Join-Path $PSHOME 'pwsh.exe'}
+    $forward=$Options.Clone()
+    $forward.Elevated=$true
+    if($forward.ContainsKey('StatePath') -and $forward.StatePath){
+        $forward.StatePath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($forward.StatePath)
+    }
+    $command=New-STElevationCommand -Path $Path -Options $forward
+    $workingDirectory=if((Get-Location).Provider.Name -eq 'FileSystem'){(Get-Location).ProviderPath}else{[Environment]::CurrentDirectory}
+    try{
+        $process=Start-Process -FilePath $exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-OutputFormat','Text','-EncodedCommand',$command) -Verb RunAs -WorkingDirectory $workingDirectory -Wait -PassThru
+        return $process.ExitCode
+    }catch{
+        $cause=$_.Exception
+        while($null -ne $cause.InnerException){$cause=$cause.InnerException}
+        if($cause -is [ComponentModel.Win32Exception] -and $cause.NativeErrorCode -eq 1223){
+            Write-Warning 'Administrator request canceled. No settings were changed.'
+            return 1223
+        }
+        throw
+    }
+}
+
+function Start-STEntry {
+    param([string]$Path,[hashtable]$Options,[switch]$Elevated)
+    if(Test-STNeedsElevation -Mode $Options.Mode -Preview:$Options.WhatIf){
+        if($Elevated){throw 'Elevation did not grant administrator rights. No settings were changed.'}
+        return (Start-STElevated -Path $Path -Options $Options)
+    }
+    if($Options.Mode -eq 'Menu'){
+        return (Start-STMenu -StatePath $Options.StatePath -DisableMDM:$Options.DisableMDM -NoAnimation:$Options.NoAnimation)
+    }
+    return (Invoke-STOPtelemetry @Options)
 }
 
 function Test-STCanAnimate {
@@ -974,7 +1049,7 @@ function Invoke-STOPtelemetry {
     if (-not [Environment]::Is64BitProcess) { throw 'Run a 64-bit PowerShell process.' }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $sid = $identity.User.Value
-    if ($Mode -ne 'Audit' -and -not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    if ($Mode -ne 'Audit' -and -not $WhatIfPreference -and -not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Open 64-bit PowerShell as Administrator. User settings affect that account.'
     }
     $machine = Read-STRegistry 'HKLM\SOFTWARE\Microsoft\Cryptography' 'MachineGuid'
@@ -1030,8 +1105,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $runOptions = @{ Mode=$Mode; DisableMDM=$DisableMDM; StatePath=$StatePath; WhatIf=[bool]$WhatIfPreference;NoAnimation=$NoAnimation;AdvancedOptions=$AdvancedOptions }
     if ($PSBoundParameters.ContainsKey('Confirm')) { $runOptions.Confirm = $PSBoundParameters['Confirm'] }
     try {
-        if($Mode -eq 'Menu'){exit (Start-STMenu -StatePath $StatePath -DisableMDM:$DisableMDM -NoAnimation:$NoAnimation)}
-        exit (Invoke-STOPtelemetry @runOptions)
+        exit (Start-STEntry -Path $PSCommandPath -Options $runOptions -Elevated:$Elevated)
     }
     catch { Write-Error $_ -ErrorAction Continue; exit 1 }
 }

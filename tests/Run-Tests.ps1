@@ -225,7 +225,7 @@ try {
     $script:payloadRuns = 0
     $script:payloadOptions = $null
     function Receive-STPayload($Uri, $Path) {
-        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.4.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
+        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.4.1/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
         [IO.File]::Copy($script:downloadSource, $Path)
     }
     function Start-STPayload($Path, $Options) {
@@ -242,6 +242,7 @@ try {
     & (Join-Path $PSScriptRoot 'Test-Menu.ps1') -ScratchRoot $ScratchRoot
     & (Join-Path $PSScriptRoot 'Test-ServiceAdapter.ps1')
     & (Join-Path $PSScriptRoot 'Test-Profiles.ps1') -ScratchRoot $ScratchRoot
+    & (Join-Path $PSScriptRoot 'Test-Elevation.ps1') -ScratchRoot $ScratchRoot
 } finally {
     if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($sandbox)) -ne $scratchBase) { throw 'Unsafe test cleanup path.' }
     [IO.Directory]::Delete($sandbox, $true)

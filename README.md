@@ -6,11 +6,13 @@
 
 ## Запуск
 
-Открой PowerShell **от имени администратора**:
+Открой PowerShell и выполни:
 
 ```powershell
-irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.4.0/Get-STOPtelemetry.ps1' | iex
+irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.4.1/Get-STOPtelemetry.ps1' | iex
 ```
+
+Меню и операции изменения сами запрашивают права администратора через UAC. При отмене изменений нет; Audit и `-WhatIf` работают без повышения. Если в UAC войти под другим администратором, пользовательские настройки относятся к его аккаунту.
 
 Загрузчик проверяет SHA-256 и открывает меню с ASCII-заголовком. Перед меню проигрывается анимация глаза из 72 кадров. Пробел или Esc пропускают её.
 
