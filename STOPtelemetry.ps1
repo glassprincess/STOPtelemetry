@@ -615,7 +615,7 @@ function Invoke-STOperations {
     }else{$backup=Read-STBackup $StatePath $UserSid $MachineId}
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.4.1'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.4.2'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -712,7 +712,7 @@ function New-STSnapshot {
         Test-STSavedState $op $current
         [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
     })
-    $snapshot=[pscustomobject]@{Schema=1;Version='1.4.1';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.4.2';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
     Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
     return [IO.Path]::GetFullPath($StatePath)
 }

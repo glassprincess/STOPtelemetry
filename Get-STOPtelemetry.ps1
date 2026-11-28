@@ -10,8 +10,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:STRepository = 'glassprincess/STOPtelemetry'
-$script:STVersion = 'v1.4.1'
-$script:STExpectedHash = '5A3D831ED68BDAD6F9D6C53B1E120F5E7EB04CF7EC57911C7CB46DDF579CC801'
+$script:STVersion = 'v1.4.2'
+$script:STExpectedHash = '5AD056807D8240192EDDF0CEF5FC2C1CF3E6964E3BBE2D636F03157D25182995'
 
 function Test-STPayloadHash {
     param([string]$Path, [string]$ExpectedHash)
