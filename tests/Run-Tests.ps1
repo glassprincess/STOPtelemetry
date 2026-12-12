@@ -215,7 +215,7 @@ try {
     $script:payloadRuns = 0
     $script:payloadOptions = $null
     function Receive-STPayload($Uri, $Path) {
-        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
+        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.1/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
         [IO.File]::Copy($script:downloadSource, $Path)
     }
     function Start-STPayload($Path, $Options) {
@@ -229,6 +229,7 @@ try {
     Assert ($code -eq 0 -and $script:payloadRuns -eq 1 -and $script:payloadOptions.Mode -eq 'Audit' -and $script:payloadOptions.Preview -and $script:payloadOptions.DisableMDM -and $script:payloadOptions.StatePath -eq 'test-state.json') 'Loader must forward options and exit status.'
     Assert (@(Get-ChildItem $sandbox -Directory -Filter 'STOPtelemetry-download-*').Count -eq 0) 'Loader must remove temporary downloads after success and failure.'
     Write-Host 'PASS: release loader hash rejection, pinned URL, option forwarding and cleanup.'
+    & (Join-Path $PSScriptRoot 'Test-Intro.ps1') -ScratchRoot $ScratchRoot
     & (Join-Path $PSScriptRoot 'Test-Menu.ps1') -ScratchRoot $ScratchRoot
     & (Join-Path $PSScriptRoot 'Test-ServiceAdapter.ps1')
     & (Join-Path $PSScriptRoot 'Test-Scope.ps1') -ScratchRoot $ScratchRoot

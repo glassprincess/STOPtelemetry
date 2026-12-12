@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1 (2026-12-12)
+
+- Replaced the startup eye with Predator v2: 160 frames, 3.2 seconds, a compact console layout and refreshed README GIF.
+
 ## 1.5.0 (2026-12-12)
 
 - Separated telemetry from optional features. Moved non-telemetry actions to BloatBEGONE; preserved old backups through restore-only Legacy targets.

@@ -50,12 +50,12 @@ try {
 
     $frames=@(Get-STIntroFrames)
     $duration=($frames | Measure-Object -Property DurationMs -Sum).Sum
-    Assert ($duration -ge 1800 -and $duration -le 2400) 'Eye animation must last about two seconds.'
-    Assert ($frames.Count -ge 60) 'Eye must use at least 60 frames for smooth motion.'
+    Assert ($duration -eq 3200) 'Eye animation must last 3.2 seconds.'
+    Assert ($frames.Count -eq 160) 'Eye must use 160 frames for smooth motion.'
     foreach($frame in $frames) {
         $lines=$frame.Text.Split("`n")
-        Assert ($lines.Count -eq 23) 'Eye frame height must stay fixed.'
-        foreach($line in $lines){Assert ($line.Length -eq 73 -and $line -notmatch '[^ -~]') 'Eye frames must be fixed-width printable ASCII.'}
+        Assert ($lines.Count -eq 37) 'Eye frame height must stay fixed.'
+        foreach($line in $lines){Assert ($line.Length -eq 121 -and $line -notmatch '[^ -~]') 'Eye frames must be fixed-width printable ASCII.'}
     }
     Assert ($frames[0].Text -eq $frames[-1].Text) 'Eye must start and end closed.'
     Assert (@($frames.Text | Select-Object -Unique).Count -ge 40) 'Eye must move smoothly through distinct positions.'

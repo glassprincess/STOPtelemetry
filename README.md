@@ -5,12 +5,12 @@
 Открой 64-битный PowerShell и выполни:
 
 ```powershell
-irm https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.0/Get-STOPtelemetry.ps1 | iex
+irm https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.1/Get-STOPtelemetry.ps1 | iex
 ```
 
-![Заставка и меню](assets/intro.gif)
+![Заставка Predator v2 и меню](assets/intro.gif)
 
-Загрузчик проверяет SHA-256 основного скрипта. Скачанный `STOPtelemetry.ps1` также работает самостоятельно. [Скачать релиз](https://github.com/glassprincess/STOPtelemetry/releases/tag/v1.5.0).
+Загрузчик проверяет SHA-256 основного скрипта. Скачанный `STOPtelemetry.ps1` также работает самостоятельно. [Скачать релиз](https://github.com/glassprincess/STOPtelemetry/releases/tag/v1.5.1).
 
 ## Профили
 
@@ -24,6 +24,8 @@ irm https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.0/Get-STO
 Enter выбирает пункт, Backspace пропускает, Esc отменяет выбор. Пропущенный пункт не меняется. Статус показывает Normal и Advanced отдельно, совместимость и отклонения от сохранённого состояния.
 
 SysMain, MDM, локальная диагностика, факс, смарт-карты, ввод, карты, геолокация, Xbox-службы, AI, Recall, облачный поиск и отключение фонового Edge перенесены в BloatBEGONE Advanced. Это настройки функций, а не универсальные выключатели телеметрии.
+
+Перед меню проигрывается Predator v2: 160 кадров за 3,2 секунды, с компактным вариантом для небольших окон. Любая клавиша пропускает интро; `-NoAnimation` отключает его.
 
 ## Меню и команды
 
