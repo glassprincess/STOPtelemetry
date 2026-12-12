@@ -8,15 +8,15 @@ function Assert($Condition,[string]$Message){if(-not $Condition){throw "FAIL: $M
 function Must-Throw([scriptblock]$Action,[string]$Message){$caught=$false;try{& $Action | Out-Null}catch{$caught=$true};Assert $caught $Message}
 
 $normal=@(Get-STCatalog)
-foreach($name in @('AllowLinguisticDataCollection','AllowCrossDeviceClipboard','DisableDefaultBrowserAgent','UrlKeyedAnonymizedDataCollectionEnabled','SpellCheckServiceEnabled','MicrosoftEditorProofingEnabled','DontReportInfectionInformation','POWERSHELL_TELEMETRY_OPTOUT','LetAppsGetDiagnosticInfo')){
+foreach($name in @('AllowLinguisticDataCollection','DisableDefaultBrowserAgent','UrlKeyedAnonymizedDataCollectionEnabled','DontReportInfectionInformation','POWERSHELL_TELEMETRY_OPTOUT','LetAppsGetDiagnosticInfo')){
     $expected=if($name -eq 'POWERSHELL_TELEMETRY_OPTOUT'){2}else{1}
     Assert (@($normal | Where-Object Name -eq $name).Count -eq $expected) "Normal must include $name in each required scope."
 }
 Assert (@($normal | Where-Object {$_.Name -eq 'POWERSHELL_TELEMETRY_OPTOUT' -and $_.Path -eq 'HKCU\Environment'}).Count -eq 1) 'Current-user opt-out must prevent a user environment value from overriding machine settings.'
 Assert (@($normal | Where-Object Group -eq 'Advanced').Count -eq 0) 'Default Apply must not include optional actions.'
 $features=@(Get-STAdvancedFeatures)
-Assert ($features.Count -eq 7) 'Advanced must expose exactly the seven approved feature groups.'
-$all=@(Get-STCatalog -IncludeAdvanced -DisableMDM)
+Assert ($features.Count -eq 2) 'Advanced must expose only Office diagnostics and Developer telemetry.'
+$all=@(Get-STCatalog -IncludeAdvanced -RestoreLegacy)
 Assert (@($all.Id | Select-Object -Unique).Count -eq $all.Count) 'Full catalog IDs must be unique.'
 foreach($feature in $features){Assert (@($all | Where-Object Feature -eq $feature.Id).Count -gt 0) "Missing advanced group $($feature.Id)."}
 $chosen=@(Get-STCatalog -AdvancedOptions 'Office,Developer')
@@ -42,7 +42,7 @@ foreach($key in @('X','Enter','Backspace','Escape')){$script:keys.Enqueue($key)}
 function Read-STChoiceKey {return $script:keys.Dequeue()}
 Assert (Confirm-STAdvancedFeature $features[0]) 'Enter must select a feature, ignoring unrelated keys.'
 Assert (-not (Confirm-STAdvancedFeature $features[1])) 'Backspace must skip a feature.'
-Assert ($null -eq (Confirm-STAdvancedFeature $features[2])) 'Escape must cancel rather than mean no.'
+Assert ($null -eq (Confirm-STAdvancedFeature $features[0])) 'Escape must cancel rather than mean no.'
 
 $context=[pscustomobject]@{Edition='Professional';Build=26100;UBR=5000;Apps=@{Chrome='150.0';Firefox='153.0';Edge='150.0';Brave='1.90';VSCode='1.105';Office='16.0';Notepad='11.2503.16.0';Paint='11.2503.0'}}
 $telemetry=@($normal | Where-Object Name -eq 'AllowTelemetry')[0]
@@ -113,7 +113,8 @@ try{
     $script:states[$copilot.Id]=[pscustomobject]@{Exists=$true;Installed=$true}
     $copilotPath=Join-Path $sandbox 'copilot.json'
     $copilotArgs=@{Operations=@($copilot);StatePath=$copilotPath;UserSid='S-test';MachineId='M-test'}
-    $null=Invoke-STOperations @copilotArgs -Mode Apply
+    Save-STBackup ([pscustomobject]@{Schema=1;Version='1.4.2';UserSid='S-test';MachineId='M-test';Entries=@([pscustomobject]@{Id=$copilot.Id;Before=[pscustomobject]@{Exists=$true;Installed=$true};After=[pscustomobject]@{Exists=$true;Installed=$false}})}) $copilotPath -CreateOnly
+    $script:states[$copilot.Id]=[pscustomobject]@{Exists=$true;Installed=$false}
     $writes=$script:writes
     $result=@(Invoke-STOperations @copilotArgs -Mode Restore)
     Assert ($result[0].Status -eq 'ManualRestore' -and $script:writes -eq $writes) 'Uninstalled Copilot requires explicit Store reinstall, never a fake automatic restore.'

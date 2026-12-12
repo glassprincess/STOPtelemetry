@@ -55,7 +55,7 @@ try{
     $script:elevatedCalls=0
     function Test-STAdministrator {return $false}
     function Start-STElevated {param($Path,$Options);$script:elevatedCalls++;return 9}
-    $entryOptions=$options.Clone();$entryOptions.Remove('Elevated');$entryOptions.WhatIf=$false
+    $entryOptions=$options.Clone();$entryOptions.Remove('Elevated');$entryOptions.WhatIf=$false;$entryOptions.DisableMDM=$false
     Assert ((Start-STEntry -Path $child -Options $entryOptions) -eq 9 -and $script:elevatedCalls -eq 1) 'Entry point must return the UAC child result instead of continuing locally.'
     Must-Throw {Start-STEntry -Path $child -Options $entryOptions -Elevated} 'Failed elevation must stop instead of requesting UAC recursively.'
     Assert ($script:elevatedCalls -eq 1) 'Loop guard must prevent a second UAC prompt.'

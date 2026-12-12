@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 (2026-12-12)
+
+- Separated telemetry from optional features. Moved non-telemetry actions to BloatBEGONE; preserved old backups through restore-only Legacy targets.
+
+
 ## 1.4.2 — 2026-11-28
 
 - В README добавлена демонстрация заставки и меню: assets/intro.gif. Файл включён в архив релиза.

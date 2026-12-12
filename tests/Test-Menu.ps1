@@ -13,9 +13,9 @@ $sandbox=Join-Path $base ('STOPtelemetry-ui-tests-'+[guid]::NewGuid().ToString('
 [IO.Directory]::CreateDirectory($sandbox) | Out-Null
 try {
     $catalog=@(Get-STCatalog)
-    $service=@($catalog | Where-Object {$_.Id -eq 'service.SysMain'})[0]
-    $registry=@($catalog | Where-Object {$_.Name -eq 'BraveAIChatEnabled'})[0]
-    $absent=@($catalog | Where-Object {$_.Id -eq 'service.Fax'})[0]
+    $service=@($catalog | Where-Object {$_.Id -eq 'service.DiagTrack'})[0]
+    $registry=@($catalog | Where-Object {$_.Name -eq 'BraveP3AEnabled'})[0]
+    $absent=@($catalog | Where-Object {$_.Id -eq 'service.WerSvc'})[0]
     $script:states=@{}
     $script:states[$service.Id]=[pscustomobject]@{Exists=$true;Start=3;Running=$true;DelayedExists=$false;Delayed=0}
     $script:states[$registry.Id]=[pscustomobject]@{Exists=$false}
@@ -95,11 +95,11 @@ try {
     $null=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
     Assert ($script:menuCalls.Count -eq $prior) 'Canceling backup selection must not restore anything.'
     $script:choiceKeys=New-Object Collections.Queue
-    foreach($key in @('Enter','Backspace','Backspace','Backspace','Backspace','Enter','Backspace')){$script:choiceKeys.Enqueue($key)}
+    foreach($key in @('Enter','Backspace')){$script:choiceKeys.Enqueue($key)}
     function Read-STChoiceKey {return $script:choiceKeys.Dequeue()}
     foreach($key in @('1','2','0')){$script:menuInputs.Enqueue($key)}
     $null=Start-STMenu -StatePath (Join-Path $sandbox 'state.json') -NoAnimation
-    Assert ($script:menuCalls[-1].AdvancedOptions -eq 'Search,Office') 'Advanced Apply must receive exactly the approved selections.'
+    Assert ($script:menuCalls[-1].AdvancedOptions -eq 'Office') 'Advanced Apply must receive exactly the approved selections.'
     $prior=$script:menuCalls.Count
     $script:choiceKeys.Enqueue('Enter');$script:choiceKeys.Enqueue('Escape')
     foreach($key in @('1','2','0')){$script:menuInputs.Enqueue($key)}

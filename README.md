@@ -1,84 +1,65 @@
 # STOPtelemetry
 
-Телеметрия, службы и AI-функции Windows, Brave, Chrome, Edge и Firefox. Windows 10/11, PowerShell 5.1 или 7, 64 бит.
+Отключение диагностических отчётов, метрик использования и связанных настроек сбора данных Windows, браузеров и инструментов разработки. Windows 10/11, 64-битный PowerShell 5.1 или 7.
 
-[Что отключаем и зачем](PRIVACY.md) — назначение служб и политик, какие данные они затрагивают, причины отключения и последствия для обычных функций.
-
-![Заставка и меню STOPtelemetry](assets/intro.gif)
-
-## Запуск
-
-Открой PowerShell и выполни:
+Открой 64-битный PowerShell и выполни:
 
 ```powershell
-irm 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.4.2/Get-STOPtelemetry.ps1' | iex
+irm https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.0/Get-STOPtelemetry.ps1 | iex
 ```
 
-Меню и операции изменения сами запрашивают права администратора через UAC. При отмене изменений нет; Audit и `-WhatIf` работают без повышения. Если в UAC войти под другим администратором, пользовательские настройки относятся к его аккаунту.
+![Заставка и меню](assets/intro.gif)
 
-Загрузчик проверяет SHA-256 и открывает меню с ASCII-заголовком. Перед меню проигрывается анимация глаза из 72 кадров. Пробел или Esc пропускают её.
+Загрузчик проверяет SHA-256 основного скрипта. Скачанный `STOPtelemetry.ps1` также работает самостоятельно. [Скачать релиз](https://github.com/glassprincess/STOPtelemetry/releases/tag/v1.5.0).
 
-## Меню
+## Профили
+
+**Normal:** 42 операции. Службы `DiagTrack` и `WerSvc`, 11 заданий диагностики/обратной связи, политики Windows Diagnostic Data, CEIP, WER, Advertising ID и персонализации на основе диагностики. Метрики Brave, Chrome, Edge и Firefox, сбор языковых данных, MRT-отчёты и PowerShell telemetry opt-out.
+
+**Advanced:** два отдельных выбора:
+
+- `Office`: диагностическая телеметрия Office (`SendTelemetry`).
+- `Developer`: телеметрия VS Code и .NET SDK.
+
+Enter выбирает пункт, Backspace пропускает, Esc отменяет выбор. Пропущенный пункт не меняется. Статус показывает Normal и Advanced отдельно, совместимость и отклонения от сохранённого состояния.
+
+SysMain, MDM, локальная диагностика, факс, смарт-карты, ввод, карты, геолокация, Xbox-службы, AI, Recall, облачный поиск и отключение фонового Edge перенесены в BloatBEGONE Advanced. Это настройки функций, а не универсальные выключатели телеметрии.
+
+## Меню и команды
 
 ```text
-[1] Start STOPtelemetry script   Запустить скрипт
-[2] Check status                Проверить текущее состояние
-[3] Create backup               Сохранить отдельный бэкап
-[4] Restore backup              Выбрать бэкап и восстановить
-[0] Exit                        Выйти
+1  Start STOPtelemetry script
+2  Check status
+3  Create backup
+4  Restore backup
+0  Exit
 ```
-
-Настройки применяются только после выбора `1`. Во время операций отображается прогресс. `-NoAnimation` отключает анимации. На узком терминале вместо большого заголовка выводится `STOPTelemetry`.
-
-После `1` выбери `Normal` или `[ADVANCED]`. Normal применяет базовый профиль. Advanced задаёт семь вопросов: **Enter — да, Backspace — нет, Esc — отменить весь запуск**. До окончания вопросов настройки не меняются.
-
-Дополнения Advanced: поиск Windows, подсказки браузеров, фоновые процессы Edge, удаление приложения Copilot, удаление компонента Recall, конфиденциальность Office, телеметрия VS Code/.NET. Пропущенные пункты сохраняют текущее состояние; Normal не отменяет ранее выбранные дополнения.
-
-Check status всегда показывает отдельные блоки `[NORMAL]` и `[ADVANCED]`, поддержку известных политик и отличия от бэкапа. `Unsupported` пропускается при применении; `Unknown` не подтверждает поддержку. `AlreadySet` для реестра означает совпадение локального значения, а не отсутствие сетевой передачи. [Все статусы](PRIVACY.md#как-понимать-check-status).
-
-## Без меню
-
-После скачивания [релиза](https://github.com/glassprincess/STOPtelemetry/releases/latest):
 
 ```powershell
 .\STOPtelemetry.ps1 -Mode Audit
 .\STOPtelemetry.ps1 -Mode Apply -WhatIf
-.\STOPtelemetry.ps1 -Mode Backup
 .\STOPtelemetry.ps1 -Mode Apply
-.\STOPtelemetry.ps1 -Mode Apply -AdvancedOptions 'Search,Office,Developer'
-.\STOPtelemetry.ps1 -Mode Restore
+.\STOPtelemetry.ps1 -Mode Apply -AdvancedOptions 'Office,Developer'
+.\STOPtelemetry.ps1 -Mode Backup
+.\STOPtelemetry.ps1 -Mode Restore -StatePath "$env:LOCALAPPDATA\STOPtelemetry\state.json"
 ```
 
-| Параметр | Назначение |
-| --- | --- |
-| `-AdvancedOptions 'Search,Office'` | Добавить выбранные функции к Apply. ID: Search, SearchSuggestions, EdgeBackground, Copilot, Recall, Office, Developer |
-| `-NoAnimation` | Пропустить анимации |
-| `-DisableMDM` | Дополнительно отключить DmEnrollmentSvc; dmwappushservice уже входит в основной профиль |
-| `-StatePath 'D:\backup.json'` | Указать файл для применения, создания бэкапа или восстановления |
-| `-WhatIf` | Предпросмотр без записи настроек и бэкапа |
+Меню и изменения запрашивают UAC. Audit и WhatIf не меняют настройки и не запрашивают повышение. Пользовательские настройки относятся к аккаунту процесса, в том числе после UAC. `-NoAnimation` пропускает интро.
 
-В перенаправленном выводе используй явный `-Mode`: интерактивное меню там не запускается. Если локальный файл блокирует ExecutionPolicy: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\STOPtelemetry.ps1`.
+## Бэкап
 
-## Бэкапы и повторный запуск
+`%LOCALAPPDATA%\STOPtelemetry`: `state.json` хранит исходные значения, `backup-*.json` отдельные снимки, `results-*.json` результаты и ошибки. Исходная запись сохраняется при повторных запусках.
 
-Файлы хранятся в `%LOCALAPPDATA%\STOPtelemetry`:
+Старые бэкапы принимаются. Перенесённые пункты доступны только для отката и показаны как `[LEGACY]`. Они не попадают в новый Apply, Audit или Backup. Старый `-DisableMDM` разрешён только с Restore; новые MDM-изменения находятся в BloatBEGONE.
 
-- `state.json` — исходное состояние перед первым изменением. Следующие запуски его не затирают.
-- `backup-*.json` — ручные снимки текущих настроек. Существующий файл не перезаписывается.
-- `results-*.json` — отчёты применения и восстановления.
+Разделение каталогов не включает ранее отключённые службы обратно. Для отмены прежних изменений используй старый снимок через Restore. Неизвестные ID и бэкапы другого аккаунта/компьютера отклоняются. Конфликты показываются отдельно. Старый бэкап удаления Copilot требует ручной переустановки из Store.
 
-Бэкап содержит настройки каталога и факт установки Copilot, но не файлы приложений. Ручной снимок и Restore охватывают также Advanced. Это не образ Windows. Для другого файла: `.\STOPtelemetry.ps1 -Mode Restore -StatePath 'D:\backup.json'`. Восстановление проверяет компьютер и аккаунт; сторонние изменения помечаются `Conflict` и сохраняются.
+## Проверка
 
-Уже применённые настройки получают статус `AlreadySet`. Отсутствующие службы и задания пропускаются; отказ доступа считается ошибкой. Код завершения: `0` — успешно, `1` — ошибка, конфликт или `ManualRestore` (нужна ручная переустановка Copilot из Microsoft Store).
+```powershell
+.\tests\Run-Tests.ps1
+```
 
-## Что меняется
+Совпадение значения реестра не доказывает применение политики или отсутствие трафика. Известные ограничения версии/редакции учитываются; уровень диагностических данных `0` не поддерживается одинаково во всех редакциях. Политики браузеров проверяются в `chrome://policy`, `edge://policy`, `brave://policy` и `about:policies`. Новые переменные окружения применяются к новым процессам после повторного входа.
 
-Normal: 118 пунктов — 20 служб, 12 заданий, 86 параметров реестра. Advanced добавляет до 25 пунктов. [Подробное объяснение](PRIVACY.md), [полный каталог](STOPtelemetry.ps1), [источники](SOURCES.md).
-
-- Отключаются также диагностика неполадок, смарт-карты, геолокация, старый сенсорный ввод и Xbox Live. Эти функции могут перестать работать. SysMain отключается; ускорение не гарантируется.
-- TextInputManagementService, XboxGipSvc, GamingServices, Virtual Disk, обновления и защита сохраняются.
-- Отключение Recall может удалить историю снимков. Блокировка AI-моделей может удалить их скачанные копии. Бэкап настроек эти данные не возвращает.
-- Advanced/Copilot удаляет приложение только для текущего аккаунта. Бэкап не содержит его пакет или локальные данные; восстановление требует Microsoft Store. Другие аккаунты и повторная установка сохраняются.
-- Перезапусти браузеры. Для переменных PowerShell/.NET выйди из аккаунта и войди снова. Принятие политик проверь в `brave://policy`, `chrome://policy`, `edge://policy`, `about:policies`. Портативные/нестандартные установки могут не определяться. AI-сайты не блокируются.
-
-MIT · [LICENSE](LICENSE)
+[Что отключается](PRIVACY.md) · [Источники](SOURCES.md) · [BloatBEGONE](https://github.com/glassprincess/BloatBEGONE) · [MIT](LICENSE)

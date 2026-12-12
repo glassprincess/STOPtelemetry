@@ -21,13 +21,11 @@ $sandbox = Join-Path $scratchBase ('STOPtelemetry-tests-' + [guid]::NewGuid().To
 [IO.Directory]::CreateDirectory($sandbox) | Out-Null
 try {
     $ops = @(Get-STCatalog)
-    Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -eq 'SysMain' }).Count -eq 1) 'SysMain should be in the default profile.'
-    $requiredServices = @('dmwappushservice','DPS','WdiServiceHost','WdiSystemHost','RemoteRegistry','Fax','SCardSvr','ScDeviceEnum','SCPolicySvc','TabletInputService','MapsBroker','lfsvc','RetailDemo','wisvc','XblAuthManager','XblGameSave','XboxNetApiSvc')
-    foreach ($serviceName in $requiredServices) {
-        Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -eq $serviceName }).Count -eq 1) "Default catalog must disable $serviceName exactly once."
-    }
-    Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -in @('vds','WinDefend','DmEnrollmentSvc','TextInputManagementService','XboxGipSvc','GamingServices','GamingServicesNet') }).Count -eq 0) 'Preserve storage, protection, modern input and controller services.'
-    Assert (@(Get-STCatalog -DisableMDM | Where-Object { $_.Name -eq 'DmEnrollmentSvc' }).Count -eq 1) 'Explicit MDM option should additionally disable enrollment.'
+    Assert (@($ops | Where-Object { $_.Kind -eq 'Service' -and $_.Name -eq 'SysMain' }).Count -eq 0) 'SysMain belongs in BloatBEGONE.'
+    $requiredServices = @('DiagTrack','WerSvc')
+    foreach($serviceName in $requiredServices){Assert (@($ops|Where-Object {$_.Kind -eq 'Service' -and $_.Name -eq $serviceName}).Count -eq 1) "Keep reporting service $serviceName."}
+    Assert (@($ops|Where-Object {$_.Kind -eq 'Service' -and $_.Name -notin $requiredServices}).Count -eq 0) 'Only reporting services belong in this catalog.'
+    Assert-Throws {Get-STCatalog -DisableMDM} 'Old MDM opt-in must explain its move instead of disabling management.'
     $tailoredPolicy = @($ops | Where-Object { $_.Name -eq 'DisableTailoredExperiencesWithDiagnosticData' })
     Assert ($tailoredPolicy[0].Path -eq 'HKCU\SOFTWARE\Policies\Microsoft\Windows\CloudContent') 'Tailored-experience policy must target the user hive.'
     $script:fixture = @{}
@@ -53,7 +51,7 @@ try {
         $script:fixture[$Operation.Id] = $State
         if ($script:partial) { throw 'Simulated partial operation failure' }
     }
-    $op = @($ops | Where-Object { $_.Id -eq 'service.SysMain' })
+    $op = @($ops | Where-Object { $_.Id -eq 'service.DiagTrack' })
     $before = [pscustomobject]@{ Exists=$true; Start=2; Running=$true; DelayedExists=$true; Delayed=1 }
     $script:fixture[$op[0].Id] = $before
     $script:backupPath = Join-Path $sandbox 'state.json'
@@ -63,7 +61,7 @@ try {
     $r = @(Invoke-STOperations @argsCommon -Mode Apply -Preview)
     Assert ($r[0].Status -eq 'Preview' -and $script:writes -eq 0 -and -not (Test-Path $script:backupPath)) 'WhatIf must not create backup or change state.'
     $r = @(Invoke-STOperations @argsCommon -Mode Apply)
-    Assert ($r[0].Status -eq 'Changed' -and $script:fixture[$op[0].Id].Start -eq 4 -and -not $script:fixture[$op[0].Id].Running) "Apply must stop SysMain and disable startup: $($r | ConvertTo-Json -Compress)"
+    Assert ($r[0].Status -eq 'Changed' -and $script:fixture[$op[0].Id].Start -eq 4 -and -not $script:fixture[$op[0].Id].Running) "Apply must stop DiagTrack and disable startup: $($r | ConvertTo-Json -Compress)"
     $r = @(Invoke-STOperations @argsCommon -Mode Apply)
     Assert ($r[0].Status -eq 'AlreadySet' -and $script:writes -eq 1) 'Second Apply must be a no-op.'
     $saved = Get-Content -Raw $script:backupPath | ConvertFrom-Json
@@ -153,17 +151,9 @@ try {
     $b | ConvertTo-Json -Depth 15 | Set-Content $script:backupPath -Encoding UTF8
     Assert-Throws { Invoke-STOperations @typedArgs -Mode Apply } 'Duplicate backup IDs must be rejected before writing.'
     $aiCases = @(
-        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveAIChatEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','GeminiSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','GenAILocalFoundationalModelSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','HelpMeWriteSettings',2),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Enabled',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Locked',1),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\AIControls\Default','Value','blocked','String'),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\AIControls\Translations','Value','blocked','String'),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','Microsoft365CopilotChatIconEnabled',0),
-        @('HKLM\SOFTWARE\Policies\WindowsNotepad','DisableAIFeatures',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI','DisableAIDataAnalysis',1)
+        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveP3AEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Google\Chrome','MetricsReportingEnabled',0),
+        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableTelemetry',1)
     )
     Assert (@($ops | Where-Object { $_.Name -eq 'GenAiDefaultSettings' }).Count -eq 0) 'Cloud-only default AI policy must not be presented as a working local switch.'
     $script:fixture.Clear()
@@ -181,9 +171,9 @@ try {
     Assert (@($r | Where-Object {$_.Status -in @('Error','Conflict')}).Count -eq 0) 'All expanded catalog operations must apply without engine errors.'
     foreach ($aiCase in $aiCases) {
         $caseId = "registry.$($aiCase[0])\$($aiCase[1])"
-        Assert ($script:fixture.ContainsKey($caseId)) "Missing AI policy: $caseId"
+        Assert ($script:fixture.ContainsKey($caseId)) "Missing telemetry policy: $caseId"
         $caseType = if ($aiCase.Count -eq 4) { $aiCase[3] } else { 'DWord' }
-        Assert ($script:fixture[$caseId].Exists -and $script:fixture[$caseId].Type -eq $caseType -and $script:fixture[$caseId].Value -eq $aiCase[2]) "Incorrect effective local AI value for $caseId"
+        Assert ($script:fixture[$caseId].Exists -and $script:fixture[$caseId].Type -eq $caseType -and $script:fixture[$caseId].Value -eq $aiCase[2]) "Incorrect local telemetry value for $caseId"
     }
     $beforeRepeatAll = $script:writes
     $r = @(Invoke-STOperations @allArgs -Mode Apply)
@@ -225,7 +215,7 @@ try {
     $script:payloadRuns = 0
     $script:payloadOptions = $null
     function Receive-STPayload($Uri, $Path) {
-        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.4.2/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
+        Assert ($Uri -eq 'https://raw.githubusercontent.com/glassprincess/STOPtelemetry/v1.5.0/STOPtelemetry.ps1') 'Loader must request the fixed release tag.'
         [IO.File]::Copy($script:downloadSource, $Path)
     }
     function Start-STPayload($Path, $Options) {
@@ -241,6 +231,7 @@ try {
     Write-Host 'PASS: release loader hash rejection, pinned URL, option forwarding and cleanup.'
     & (Join-Path $PSScriptRoot 'Test-Menu.ps1') -ScratchRoot $ScratchRoot
     & (Join-Path $PSScriptRoot 'Test-ServiceAdapter.ps1')
+    & (Join-Path $PSScriptRoot 'Test-Scope.ps1') -ScratchRoot $ScratchRoot
     & (Join-Path $PSScriptRoot 'Test-Profiles.ps1') -ScratchRoot $ScratchRoot
     & (Join-Path $PSScriptRoot 'Test-Elevation.ps1') -ScratchRoot $ScratchRoot
 } finally {

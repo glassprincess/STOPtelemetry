@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-Disables selected Windows services, diagnostic collection and supported AI features.
+Disables Windows and application telemetry and diagnostic reporting.
 .DESCRIPTION
 Apply saves original values before changes. Audit and WhatIf do not write.
 Restore uses the same account and machine and refuses conflicting changes.
@@ -22,118 +22,54 @@ $ErrorActionPreference = 'Stop'
 
 function Get-STBaseCatalog {
     param([switch]$DisableMDM)
-    foreach ($name in @(
-        'DiagTrack','WerSvc','SysMain','dmwappushservice',
-        'WdiServiceHost','WdiSystemHost','DPS','RemoteRegistry','Fax',
-        'SCPolicySvc','ScDeviceEnum','SCardSvr','TabletInputService',
-        'MapsBroker','lfsvc','RetailDemo','wisvc',
-        'XblAuthManager','XblGameSave','XboxNetApiSvc'
-    )) {
-        [pscustomobject]@{ Id="service.$name"; Kind='Service'; Name=$name; Path=''; Value=$null; Remove=$false }
-    }
-    if ($DisableMDM) {
-        foreach ($name in @('DmEnrollmentSvc')) {
-            [pscustomobject]@{ Id="service.$name"; Kind='Service'; Name=$name; Path=''; Value=$null; Remove=$false }
-        }
-    }
-    $tasks = @(
-        'Application Experience\Microsoft Compatibility Appraiser',
-        'Application Experience\Microsoft Compatibility Appraiser Exp',
-        'Application Experience\ProgramDataUpdater',
-        'Application Experience\StartupAppTask',
-        'Customer Experience Improvement Program\Consolidator',
-        'Customer Experience Improvement Program\UsbCeip',
-        'Customer Experience Improvement Program\KernelCeipTask',
-        'DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector',
-        'Autochk\Proxy',
-        'Feedback\Siuf\DmClient',
-        'Feedback\Siuf\DmClientOnScenarioDownload',
-        'Windows Error Reporting\QueueReporting'
-    )
-    foreach ($task in $tasks) {
-        $full = '\Microsoft\Windows\' + $task
-        [pscustomobject]@{ Id="task.$task"; Kind='Task'; Name=($full.Split('\')[-1]); Path=$full; Value=$null; Remove=$false }
-    }
-    $reg = @(
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection','AllowTelemetry',0),
-        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection','AllowTelemetry',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection','DoNotShowFeedbackNotifications',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection','LimitDiagnosticLogCollection',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection','LimitDumpCollection',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\SQMClient\Windows','CEIPEnable',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting','Disabled',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\AppCompat','AITEnable',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\AppCompat','DisableInventory',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\System','PublishUserActivities',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\System','UploadUserActivities',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo','DisabledByGroupPolicy',1),
-        @('HKCU\SOFTWARE\Policies\Microsoft\Windows\CloudContent','DisableTailoredExperiencesWithDiagnosticData',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','PersonalizationReportingEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','DiagnosticData',0),
-        @('HKCU\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo','Enabled',0),
-        @('HKCU\Software\Microsoft\Windows\CurrentVersion\Privacy','TailoredExperiencesWithDiagnosticDataEnabled',0),
-        @('HKCU\Software\Microsoft\Siuf\Rules','NumberOfSIUFInPeriod',0),
-        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveAIChatEnabled',0),
-        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveP3AEnabled',0),
-        @('HKLM\SOFTWARE\Policies\BraveSoftware\Brave','BraveStatsPingEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','MetricsReportingEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','GenAILocalFoundationalModelSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','GeminiSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','GeminiActOnWebSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','AIModeSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','ThirdPartyAiChatSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','ChromeSuggestionsSettings',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','HelpMeWriteSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','CreateThemesSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','TabOrganizerSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','HistorySearchSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','DevToolsGenAiSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','TabCompareSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','AutofillPredictionSettings',2),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','TryOnYouSettings',2),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableTelemetry',1),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableFirefoxStudies',1),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Enabled',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Chatbot',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','SmartWindow',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','LinkPreviews',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','TabGroups',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox\GenerativeAI','Locked',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','HubsSidebarEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','Microsoft365CopilotChatIconEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','CopilotPageContext',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','EdgeEntraCopilotPageContext',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','CopilotNewTabPageEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','AllowBrowsingWithCopilot',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','AIGenThemesEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','GenAILocalFoundationalModelSettings',1),
-        @('HKCU\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot','TurnOffWindowsCopilot',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI','DisableAIDataAnalysis',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI','DisableClickToDo',1),
-        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableCocreator',1),
-        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableGenerativeFill',1),
-        @('HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint','DisableImageCreator',1),
-        @('HKLM\SOFTWARE\Policies\WindowsNotepad','DisableAIFeatures',1),
-        @('HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\TextInput','AllowLinguisticDataCollection',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\System','AllowCrossDeviceClipboard',0),
-        @('HKLM\SOFTWARE\Policies\Mozilla\Firefox','DisableDefaultBrowserAgent',1),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','UrlKeyedAnonymizedDataCollectionEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Google\Chrome','SpellCheckServiceEnabled',0),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Edge','MicrosoftEditorProofingEnabled',0),
-        @('HKLM\Software\Policies\Microsoft\MRT','DontReportInfectionInformation',1),
-        @('HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy','LetAppsGetDiagnosticInfo',2)
-    )
-    foreach ($item in $reg) {
-        [pscustomobject]@{ Id="registry.$($item[0])\$($item[1])"; Kind='Registry'; Path=$item[0]; Name=$item[1]; Value=$item[2]; Remove=$false }
-    }
-    foreach ($feature in @('Default','Translations','PDFAltText','SmartTabGroups','LinkPreviewKeyPoints','SidebarChatbot','SmartWindow','SpeechRecognition')) {
-        $path = 'HKLM\SOFTWARE\Policies\Mozilla\Firefox\AIControls\' + $feature
-        [pscustomobject]@{ Id="registry.$path\Value"; Kind='Registry'; Path=$path; Name='Value'; Type='String'; Value='blocked'; Remove=$false }
-        [pscustomobject]@{ Id="registry.$path\Locked"; Kind='Registry'; Path=$path; Name='Locked'; Value=1; Remove=$false }
-    }
-    [pscustomobject]@{ Id='registry.HKCU\Software\Microsoft\Siuf\Rules\PeriodInNanoSeconds'; Kind='Registry'; Path='HKCU\Software\Microsoft\Siuf\Rules'; Name='PeriodInNanoSeconds'; Value=$null; Remove=$true }
-    New-STRegistryOperation 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' 'POWERSHELL_TELEMETRY_OPTOUT' '1' -Type String
-    New-STRegistryOperation 'HKCU\Environment' 'POWERSHELL_TELEMETRY_OPTOUT' '1' -Type String
+    $json=@'
+[
+  {"Id": "service.DiagTrack", "Kind": "Service", "Name": "DiagTrack", "Path": "", "Value": null, "Remove": false},
+  {"Id": "service.WerSvc", "Kind": "Service", "Name": "WerSvc", "Path": "", "Value": null, "Remove": false},
+  {"Id": "task.Application Experience\\Microsoft Compatibility Appraiser", "Kind": "Task", "Name": "Microsoft Compatibility Appraiser", "Path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser", "Value": null, "Remove": false},
+  {"Id": "task.Application Experience\\Microsoft Compatibility Appraiser Exp", "Kind": "Task", "Name": "Microsoft Compatibility Appraiser Exp", "Path": "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser Exp", "Value": null, "Remove": false},
+  {"Id": "task.Application Experience\\ProgramDataUpdater", "Kind": "Task", "Name": "ProgramDataUpdater", "Path": "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater", "Value": null, "Remove": false},
+  {"Id": "task.Customer Experience Improvement Program\\Consolidator", "Kind": "Task", "Name": "Consolidator", "Path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator", "Value": null, "Remove": false},
+  {"Id": "task.Customer Experience Improvement Program\\UsbCeip", "Kind": "Task", "Name": "UsbCeip", "Path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip", "Value": null, "Remove": false},
+  {"Id": "task.Customer Experience Improvement Program\\KernelCeipTask", "Kind": "Task", "Name": "KernelCeipTask", "Path": "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask", "Value": null, "Remove": false},
+  {"Id": "task.DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector", "Kind": "Task", "Name": "Microsoft-Windows-DiskDiagnosticDataCollector", "Path": "\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector", "Value": null, "Remove": false},
+  {"Id": "task.Autochk\\Proxy", "Kind": "Task", "Name": "Proxy", "Path": "\\Microsoft\\Windows\\Autochk\\Proxy", "Value": null, "Remove": false},
+  {"Id": "task.Feedback\\Siuf\\DmClient", "Kind": "Task", "Name": "DmClient", "Path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient", "Value": null, "Remove": false},
+  {"Id": "task.Feedback\\Siuf\\DmClientOnScenarioDownload", "Kind": "Task", "Name": "DmClientOnScenarioDownload", "Path": "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload", "Value": null, "Remove": false},
+  {"Id": "task.Windows Error Reporting\\QueueReporting", "Kind": "Task", "Name": "QueueReporting", "Path": "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting", "Value": null, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection\\AllowTelemetry", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "Name": "AllowTelemetry", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection\\AllowTelemetry", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "Name": "AllowTelemetry", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection\\DoNotShowFeedbackNotifications", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "Name": "DoNotShowFeedbackNotifications", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection\\LimitDiagnosticLogCollection", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "Name": "LimitDiagnosticLogCollection", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection\\LimitDumpCollection", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "Name": "LimitDumpCollection", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\SQMClient\\Windows\\CEIPEnable", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\SQMClient\\Windows", "Name": "CEIPEnable", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting\\Disabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting", "Name": "Disabled", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat\\AITEnable", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "Name": "AITEnable", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat\\DisableInventory", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "Name": "DisableInventory", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo\\DisabledByGroupPolicy", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo", "Name": "DisabledByGroupPolicy", "Value": 1, "Remove": false},
+  {"Id": "registry.HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent\\DisableTailoredExperiencesWithDiagnosticData", "Kind": "Registry", "Path": "HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "Name": "DisableTailoredExperiencesWithDiagnosticData", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\PersonalizationReportingEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "PersonalizationReportingEnabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\DiagnosticData", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "DiagnosticData", "Value": 0, "Remove": false},
+  {"Id": "registry.HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo\\Enabled", "Kind": "Registry", "Path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Name": "Enabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy\\TailoredExperiencesWithDiagnosticDataEnabled", "Kind": "Registry", "Path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "Name": "TailoredExperiencesWithDiagnosticDataEnabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKCU\\Software\\Microsoft\\Siuf\\Rules\\NumberOfSIUFInPeriod", "Kind": "Registry", "Path": "HKCU\\Software\\Microsoft\\Siuf\\Rules", "Name": "NumberOfSIUFInPeriod", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave\\BraveP3AEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave", "Name": "BraveP3AEnabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave\\BraveStatsPingEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave", "Name": "BraveStatsPingEnabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\MetricsReportingEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "MetricsReportingEnabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DisableTelemetry", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox", "Name": "DisableTelemetry", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DisableFirefoxStudies", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox", "Name": "DisableFirefoxStudies", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\TextInput\\AllowLinguisticDataCollection", "Kind": "Registry", "Path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\TextInput", "Name": "AllowLinguisticDataCollection", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DisableDefaultBrowserAgent", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox", "Name": "DisableDefaultBrowserAgent", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\UrlKeyedAnonymizedDataCollectionEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "UrlKeyedAnonymizedDataCollectionEnabled", "Value": 0, "Remove": false},
+  {"Id": "registry.HKLM\\Software\\Policies\\Microsoft\\MRT\\DontReportInfectionInformation", "Kind": "Registry", "Path": "HKLM\\Software\\Policies\\Microsoft\\MRT", "Name": "DontReportInfectionInformation", "Value": 1, "Remove": false},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy\\LetAppsGetDiagnosticInfo", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "Name": "LetAppsGetDiagnosticInfo", "Value": 2, "Remove": false},
+  {"Id": "registry.HKCU\\Software\\Microsoft\\Siuf\\Rules\\PeriodInNanoSeconds", "Kind": "Registry", "Path": "HKCU\\Software\\Microsoft\\Siuf\\Rules", "Name": "PeriodInNanoSeconds", "Value": null, "Remove": true},
+  {"Id": "registry.HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment\\POWERSHELL_TELEMETRY_OPTOUT", "Kind": "Registry", "Path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "Name": "POWERSHELL_TELEMETRY_OPTOUT", "Value": "1", "Type": "String", "Remove": false},
+  {"Id": "registry.HKCU\\Environment\\POWERSHELL_TELEMETRY_OPTOUT", "Kind": "Registry", "Path": "HKCU\\Environment", "Name": "POWERSHELL_TELEMETRY_OPTOUT", "Value": "1", "Type": "String", "Remove": false}
+]
+'@
+    $operations=ConvertFrom-Json -InputObject $json
+    foreach($operation in $operations){$operation}
 }
 
 function New-STRegistryOperation {
@@ -143,47 +79,15 @@ function New-STRegistryOperation {
 
 function Get-STAdvancedFeatures {
     @(
-        [pscustomobject]@{Id='Search';Title='Disable Windows web and cloud search';Consequence='Local search stays available. Web results and OneDrive/SharePoint search are removed; Windows edition limits apply.'},
-        [pscustomobject]@{Id='SearchSuggestions';Title='Disable browser search suggestions';Consequence='Stops sending typed text for search suggestions. Local history/bookmark suggestions stay available.'},
-        [pscustomobject]@{Id='EdgeBackground';Title='Disable Edge background mode and Startup Boost';Consequence='Background web apps stop with Edge; opening the browser may take longer.'},
-        [pscustomobject]@{Id='Copilot';Title='Uninstall the standalone Copilot app for this account';Consequence='Local app data may be lost. Settings backup cannot reinstall app files. Restore will request a manual Microsoft Store reinstall.'},
-        [pscustomobject]@{Id='Recall';Title='Remove the Recall optional component';Consequence='Saved snapshots are deleted and cannot be restored by this backup. Restart required; supported Windows builds only.'},
-        [pscustomobject]@{Id='Office';Title='Disable Office diagnostics and connected experiences';Consequence='Cloud analysis, translation, online content and some add-ins become unavailable. Required service data may remain.'},
-        [pscustomobject]@{Id='Developer';Title='Disable VS Code and .NET SDK telemetry';Consequence='Restart VS Code and sign out/in for new environment settings. Some extensions have independent telemetry.'}
+        [pscustomobject]@{Id='Office';Title='Disable Office diagnostic telemetry';Consequence='Changes diagnostic reporting only. Connected Office features are configured in BloatBEGONE.'},
+        [pscustomobject]@{Id='Developer';Title='Disable VS Code and .NET SDK telemetry';Consequence='Restart VS Code and sign out/in for new environment settings. Extensions may have separate telemetry.'}
     )
 }
 
 function Get-STAdvancedCatalog {
     param([string]$Feature)
     switch($Feature){
-        'Search' {
-            $path='HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
-            New-STRegistryOperation $path 'AllowCloudSearch' 0
-            New-STRegistryOperation $path 'DisableWebSearch' 1
-            New-STRegistryOperation $path 'ConnectedSearchUseWeb' 0
-            New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' 1
-        }
-        'SearchSuggestions' {
-            foreach($path in @('HKLM\SOFTWARE\Policies\Google\Chrome','HKLM\SOFTWARE\Policies\Microsoft\Edge','HKLM\SOFTWARE\Policies\BraveSoftware\Brave','HKLM\SOFTWARE\Policies\Mozilla\Firefox')){
-                New-STRegistryOperation $path 'SearchSuggestEnabled' 0
-            }
-            foreach($name in @('WebSuggestions','SponsoredSuggestions','OnlineEnabled','ImproveSuggest')){
-                New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Mozilla\Firefox\FirefoxSuggest' $name 0
-            }
-            New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Mozilla\Firefox\FirefoxSuggest' 'Locked' 1
-        }
-        'EdgeBackground' {
-            New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'BackgroundModeEnabled' 0
-            New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'StartupBoostEnabled' 0
-        }
-        'Copilot' {[pscustomobject]@{Id='appx.Microsoft.Copilot';Kind='CopilotApp';Path='';Name='Microsoft.Copilot';Value=$null;Remove=$true}}
-        'Recall' {New-STRegistryOperation 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'AllowRecallEnablement' 0}
-        'Office' {
-            New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\office\common\clienttelemetry' 'SendTelemetry' 3
-            foreach($name in @('UserContentDisabled','DownloadContentDisabled','ControllerConnectedServicesEnabled','DisconnectedState')){
-                New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\office\16.0\common\privacy' $name 2
-            }
-        }
+        'Office' {New-STRegistryOperation 'HKCU\Software\Policies\Microsoft\office\common\clienttelemetry' 'SendTelemetry' 3}
         'Developer' {
             New-STRegistryOperation 'HKLM\Software\Policies\Microsoft\VSCode' 'TelemetryLevel' 'off' -Type String
             New-STRegistryOperation 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' 'DOTNET_CLI_TELEMETRY_OPTOUT' '1' -Type String
@@ -192,8 +96,116 @@ function Get-STAdvancedCatalog {
     }
 }
 
+function Get-STLegacyCatalog {
+    $json=@'
+[
+  {"Id": "service.SysMain", "Kind": "Service", "Name": "SysMain", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.dmwappushservice", "Kind": "Service", "Name": "dmwappushservice", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.WdiServiceHost", "Kind": "Service", "Name": "WdiServiceHost", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.WdiSystemHost", "Kind": "Service", "Name": "WdiSystemHost", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.DPS", "Kind": "Service", "Name": "DPS", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.RemoteRegistry", "Kind": "Service", "Name": "RemoteRegistry", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.Fax", "Kind": "Service", "Name": "Fax", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.SCPolicySvc", "Kind": "Service", "Name": "SCPolicySvc", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.ScDeviceEnum", "Kind": "Service", "Name": "ScDeviceEnum", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.SCardSvr", "Kind": "Service", "Name": "SCardSvr", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.TabletInputService", "Kind": "Service", "Name": "TabletInputService", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.MapsBroker", "Kind": "Service", "Name": "MapsBroker", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.lfsvc", "Kind": "Service", "Name": "lfsvc", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.RetailDemo", "Kind": "Service", "Name": "RetailDemo", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.wisvc", "Kind": "Service", "Name": "wisvc", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.XblAuthManager", "Kind": "Service", "Name": "XblAuthManager", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.XblGameSave", "Kind": "Service", "Name": "XblGameSave", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.XboxNetApiSvc", "Kind": "Service", "Name": "XboxNetApiSvc", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "service.DmEnrollmentSvc", "Kind": "Service", "Name": "DmEnrollmentSvc", "Path": "", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "task.Application Experience\\StartupAppTask", "Kind": "Task", "Name": "StartupAppTask", "Path": "\\Microsoft\\Windows\\Application Experience\\StartupAppTask", "Value": null, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System\\PublishUserActivities", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "Name": "PublishUserActivities", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System\\UploadUserActivities", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "Name": "UploadUserActivities", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave\\BraveAIChatEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave", "Name": "BraveAIChatEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\GenAILocalFoundationalModelSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "GenAILocalFoundationalModelSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\GeminiSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "GeminiSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\GeminiActOnWebSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "GeminiActOnWebSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\AIModeSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "AIModeSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\ThirdPartyAiChatSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "ThirdPartyAiChatSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\ChromeSuggestionsSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "ChromeSuggestionsSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\HelpMeWriteSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "HelpMeWriteSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\CreateThemesSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "CreateThemesSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\TabOrganizerSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "TabOrganizerSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\HistorySearchSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "HistorySearchSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\DevToolsGenAiSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "DevToolsGenAiSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\TabCompareSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "TabCompareSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\AutofillPredictionSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "AutofillPredictionSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\TryOnYouSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "TryOnYouSettings", "Value": 2, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI\\Enabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI", "Name": "Enabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI\\Chatbot", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI", "Name": "Chatbot", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI\\SmartWindow", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI", "Name": "SmartWindow", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI\\LinkPreviews", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI", "Name": "LinkPreviews", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI\\TabGroups", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI", "Name": "TabGroups", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\GenerativeAI", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\HubsSidebarEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "HubsSidebarEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\Microsoft365CopilotChatIconEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "Microsoft365CopilotChatIconEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\CopilotPageContext", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "CopilotPageContext", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\EdgeEntraCopilotPageContext", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "EdgeEntraCopilotPageContext", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\CopilotNewTabPageEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "CopilotNewTabPageEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\AllowBrowsingWithCopilot", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "AllowBrowsingWithCopilot", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\AIGenThemesEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "AIGenThemesEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\GenAILocalFoundationalModelSettings", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "GenAILocalFoundationalModelSettings", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot\\TurnOffWindowsCopilot", "Kind": "Registry", "Path": "HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "Name": "TurnOffWindowsCopilot", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI\\DisableAIDataAnalysis", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "Name": "DisableAIDataAnalysis", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI\\DisableClickToDo", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "Name": "DisableClickToDo", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint\\DisableCocreator", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "Name": "DisableCocreator", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint\\DisableGenerativeFill", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "Name": "DisableGenerativeFill", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint\\DisableImageCreator", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "Name": "DisableImageCreator", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\WindowsNotepad\\DisableAIFeatures", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\WindowsNotepad", "Name": "DisableAIFeatures", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System\\AllowCrossDeviceClipboard", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System", "Name": "AllowCrossDeviceClipboard", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\SpellCheckServiceEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "SpellCheckServiceEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\MicrosoftEditorProofingEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "MicrosoftEditorProofingEnabled", "Value": 0, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Default\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Default", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Default\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Default", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Translations\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Translations", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Translations\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\Translations", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\PDFAltText\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\PDFAltText", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\PDFAltText\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\PDFAltText", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartTabGroups\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartTabGroups", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartTabGroups\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartTabGroups", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\LinkPreviewKeyPoints\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\LinkPreviewKeyPoints", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\LinkPreviewKeyPoints\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\LinkPreviewKeyPoints", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SidebarChatbot\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SidebarChatbot", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SidebarChatbot\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SidebarChatbot", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartWindow\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartWindow", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartWindow\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SmartWindow", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SpeechRecognition\\Value", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SpeechRecognition", "Name": "Value", "Type": "String", "Value": "blocked", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SpeechRecognition\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\AIControls\\SpeechRecognition", "Name": "Locked", "Value": 1, "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search\\AllowCloudSearch", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "Name": "AllowCloudSearch", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search\\DisableWebSearch", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "Name": "DisableWebSearch", "Value": 1, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search\\ConnectedSearchUseWeb", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "Name": "ConnectedSearchUseWeb", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer\\DisableSearchBoxSuggestions", "Kind": "Registry", "Path": "HKCU\\Software\\Policies\\Microsoft\\Windows\\Explorer", "Name": "DisableSearchBoxSuggestions", "Value": 1, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\SearchSuggestEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Google\\Chrome", "Name": "SearchSuggestEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\SearchSuggestEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "SearchSuggestEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave\\SearchSuggestEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\BraveSoftware\\Brave", "Name": "SearchSuggestEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\SearchSuggestEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox", "Name": "SearchSuggestEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest\\WebSuggestions", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest", "Name": "WebSuggestions", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest\\SponsoredSuggestions", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest", "Name": "SponsoredSuggestions", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest\\OnlineEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest", "Name": "OnlineEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest\\ImproveSuggest", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest", "Name": "ImproveSuggest", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest\\Locked", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Mozilla\\Firefox\\FirefoxSuggest", "Name": "Locked", "Value": 1, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\BackgroundModeEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "BackgroundModeEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\StartupBoostEnabled", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge", "Name": "StartupBoostEnabled", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "appx.Microsoft.Copilot", "Kind": "CopilotApp", "Path": "", "Name": "Microsoft.Copilot", "Value": null, "Remove": true, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI\\AllowRecallEnablement", "Kind": "Registry", "Path": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "Name": "AllowRecallEnablement", "Value": 0, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy\\UserContentDisabled", "Kind": "Registry", "Path": "HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy", "Name": "UserContentDisabled", "Value": 2, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy\\DownloadContentDisabled", "Kind": "Registry", "Path": "HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy", "Name": "DownloadContentDisabled", "Value": 2, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy\\ControllerConnectedServicesEnabled", "Kind": "Registry", "Path": "HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy", "Name": "ControllerConnectedServicesEnabled", "Value": 2, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"},
+  {"Id": "registry.HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy\\DisconnectedState", "Kind": "Registry", "Path": "HKCU\\Software\\Policies\\Microsoft\\office\\16.0\\common\\privacy", "Name": "DisconnectedState", "Value": 2, "Type": "DWord", "Remove": false, "Group": "Legacy", "Feature": "MovedToBloatBEGONE"}
+]
+'@
+    $operations=ConvertFrom-Json -InputObject $json
+    foreach($operation in $operations){$operation}
+}
+
 function Get-STCatalog {
-    param([switch]$DisableMDM,[string]$AdvancedOptions='',[switch]$IncludeAdvanced)
+    param([switch]$DisableMDM,[string]$AdvancedOptions='',[switch]$IncludeAdvanced,[switch]$RestoreLegacy)
+    if($DisableMDM -and -not $RestoreLegacy){throw 'MDM controls moved to BloatBEGONE Advanced.'}
     $features=@(Get-STAdvancedFeatures)
     $selected=@($AdvancedOptions.Split(',') | ForEach-Object {$_.Trim()} | Where-Object {$_} | Select-Object -Unique)
     foreach($name in $selected){if($name -notin $features.Id){throw "Unknown advanced option: $name"}}
@@ -211,6 +223,7 @@ function Get-STCatalog {
             }
         }
     }
+    if($RestoreLegacy){Get-STLegacyCatalog}
 }
 
 function Invoke-STAppxQuery {
@@ -362,7 +375,9 @@ function Show-STStatus {
     param([object[]]$Results,$Context)
     if($Context){Write-Host "Windows $($Context.Edition) | build $($Context.Build).$($Context.UBR)"}
     Write-Host 'Registry matches are local values, not proof of zero traffic or effective browser policy.' -ForegroundColor DarkGray
-    foreach($group in @('Normal','Advanced')){
+    $groups=@('Normal','Advanced')
+    if(@($Results|Where-Object Group -eq Legacy).Count){$groups+=@('Legacy')}
+    foreach($group in $groups){
         Write-Host "`n[$($group.ToUpperInvariant())]" -ForegroundColor White
         $rows=@($Results | Where-Object Group -eq $group)
         if($rows.Count){
@@ -591,7 +606,7 @@ function Read-STBackup {
     $backup = [IO.File]::ReadAllText([IO.Path]::GetFullPath($Path)) | ConvertFrom-Json
     if ($backup.Schema -ne 1 -or $backup.UserSid -cne $UserSid -or $backup.MachineId -cne $MachineId) { throw 'Backup belongs to another account, machine, or schema.' }
     $allowed = @{}
-    foreach ($op in @(Get-STCatalog -DisableMDM -IncludeAdvanced)) { $allowed[$op.Id] = $op }
+    foreach ($op in @(Get-STCatalog -IncludeAdvanced -RestoreLegacy)) { $allowed[$op.Id] = $op }
     $seen = @{}
     foreach ($entry in @($backup.Entries)) {
         if (-not $allowed.ContainsKey($entry.Id) -or $seen.ContainsKey($entry.Id)) { throw 'Unknown or duplicate backup operation.' }
@@ -605,6 +620,10 @@ function Read-STBackup {
 function Invoke-STOperations {
     param([object[]]$Operations, [ValidateSet('Apply','Audit','Restore')][string]$Mode,
         [string]$StatePath, [string]$UserSid, [string]$MachineId, [switch]$Preview, [switch]$ShowProgress,$Context=$null)
+    if($Mode -eq 'Apply'){
+        $legacyIds=@(Get-STLegacyCatalog|ForEach-Object Id)
+        foreach($op in $Operations){if($op.Id -in $legacyIds){throw 'This operation moved to BloatBEGONE and is restore-only here.'}}
+    }
     $baselineUnreadable=$false
     if($Mode -eq 'Audit'){
         $backup=$null
@@ -615,7 +634,7 @@ function Invoke-STOperations {
     }else{$backup=Read-STBackup $StatePath $UserSid $MachineId}
     if ($Mode -eq 'Restore' -and $null -eq $backup) { throw 'No backup exists. Nothing can be restored.' }
     if ($null -eq $backup) {
-        $backup = [pscustomobject]@{ Schema=1; Version='1.4.2'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
+        $backup = [pscustomobject]@{ Schema=1; Version='1.5.0'; UserSid=$UserSid; MachineId=$MachineId; Entries=@() }
     }
     $entries = @{}
     foreach ($entry in @($backup.Entries)) { $entries[$entry.Id] = $entry }
@@ -712,7 +731,7 @@ function New-STSnapshot {
         Test-STSavedState $op $current
         [pscustomobject]@{Id=$op.Id;Before=$current;After=$null}
     })
-    $snapshot=[pscustomobject]@{Schema=1;Version='1.4.2';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
+    $snapshot=[pscustomobject]@{Schema=1;Version='1.5.0';UserSid=$UserSid;MachineId=$MachineId;Entries=$entries}
     Save-STBackup -Backup $snapshot -Path $StatePath -CreateOnly
     return [IO.Path]::GetFullPath($StatePath)
 }
@@ -791,6 +810,7 @@ function Start-STElevated {
 
 function Start-STEntry {
     param([string]$Path,[hashtable]$Options,[switch]$Elevated)
+    if($Options.DisableMDM -and $Options.Mode -ne 'Restore'){throw 'MDM controls moved to BloatBEGONE Advanced. This flag is only accepted for legacy Restore.'}
     if(Test-STNeedsElevation -Mode $Options.Mode -Preview:$Options.WhatIf){
         if($Elevated){throw 'Elevation did not grant administrator rights. No settings were changed.'}
         return (Start-STElevated -Path $Path -Options $Options)
@@ -953,7 +973,7 @@ function Show-STMenu {
     $baseline=if(Test-Path -LiteralPath $StatePath){'saved'}else{'not created'}
     Write-Host "  Baseline: $baseline"
     Write-Host "  $StatePath" -ForegroundColor DarkGray
-    if($DisableMDM){Write-Host '  MDM enrollment: included'}
+    if($DisableMDM){Write-Host '  MDM flag: legacy Restore only; new changes are in BloatBEGONE'}
     Write-Host ''
 }
 
@@ -1044,7 +1064,7 @@ function Select-STRunOptions {
 function Invoke-STOPtelemetry {
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
     param([string]$Mode, [switch]$DisableMDM, [string]$StatePath,[switch]$NoAnimation,[string]$AdvancedOptions='')
-    $ops = @(Get-STCatalog -DisableMDM:($DisableMDM -or $Mode -eq 'Restore') -AdvancedOptions $AdvancedOptions -IncludeAdvanced:($Mode -in @('Audit','Backup','Restore')))
+    $ops = @(Get-STCatalog -DisableMDM:$DisableMDM -AdvancedOptions $AdvancedOptions -IncludeAdvanced:($Mode -in @('Audit','Backup','Restore')) -RestoreLegacy:($Mode -eq 'Restore'))
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or [Environment]::OSVersion.Version.Build -lt 10240) { throw 'Windows 10/11 is required.' }
     if (-not [Environment]::Is64BitProcess) { throw 'Run a 64-bit PowerShell process.' }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -1057,12 +1077,9 @@ function Invoke-STOPtelemetry {
     $preview = [bool]$WhatIfPreference
     Write-Host "STOPTelemetry | $Mode | $($identity.Name)"
     if ($Mode -eq 'Apply') {
-        Write-Warning 'Disables MDM push, troubleshooting, smart cards, location/maps, legacy touch input and Xbox Live.'
-        Write-Warning 'Recall history may be deleted. Backup contains settings only.'
-        if('Copilot' -in $AdvancedOptions.Split(',')){Write-Warning 'Copilot removal is for this account. Restore requires manual Microsoft Store reinstall.'}
+        Write-Host 'Applies diagnostic reporting, metrics and data-collection controls.'
     }
-    if ($DisableMDM) { Write-Warning 'Also disables MDM enrollment.' }
-    if (-not $preview -and $Mode -ne 'Audit' -and -not $PSCmdlet.ShouldProcess('Expanded Windows service and AI policy catalog', $Mode)) { return 0 }
+    if (-not $preview -and $Mode -ne 'Audit' -and -not $PSCmdlet.ShouldProcess('Windows telemetry and diagnostic reporting catalog', $Mode)) { return 0 }
     $mutex = $null
     $locked = $false
     try {
